@@ -1,4 +1,5 @@
 const PREDEFINED_SERVERS = [
+  "https://leetreviser.vercel.app",
   "http://localhost:3000",
   "http://localhost:3001",
   "http://127.0.0.1:3000",
@@ -8,10 +9,12 @@ const PREDEFINED_SERVERS = [
 let isEnabled = true;
 
 async function detectLiveServer() {
+  let fallbackUnauth = null;
   for (const baseUrl of PREDEFINED_SERVERS) {
     try {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 1200);
+      const timeoutMs = baseUrl.startsWith("https://") ? 5000 : 1500;
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
       const res = await fetch(`${baseUrl}/api/health`, {
         signal: controller.signal,
         credentials: "include",
@@ -19,13 +22,19 @@ async function detectLiveServer() {
       clearTimeout(timer);
       if (res.ok) {
         const json = await res.json();
-        return { baseUrl, authenticated: Boolean(json.authenticated) };
+        const result = { baseUrl, authenticated: Boolean(json.authenticated) };
+        if (result.authenticated) {
+          return result;
+        }
+        if (!fallbackUnauth) {
+          fallbackUnauth = result;
+        }
       }
     } catch {
-      // Try next port
+      // Try next configured server
     }
   }
-  return null;
+  return fallbackUnauth;
 }
 
 async function getServerStatus() {
@@ -111,7 +120,7 @@ async function postSubmission(payload) {
 
   const live = await detectLiveServer();
   if (!live) {
-    throw new Error("LeetReviser server is offline (checked ports 3001 & 3000)");
+    throw new Error("LeetReviser server is unreachable");
   }
   if (!live.authenticated) {
     throw new Error("Sign in at LeetReviser first");

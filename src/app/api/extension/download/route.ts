@@ -22,11 +22,14 @@ async function collectFiles(
       let data = await fs.readFile(fullPath);
 
       if (item.name === "background.js" && appOrigin) {
-        const text = data.toString("utf8").replace(
-          "const PREDEFINED_SERVERS = [",
-          `const PREDEFINED_SERVERS = [\n  "${appOrigin}",`
-        );
-        data = Buffer.from(text, "utf8");
+        let text = data.toString("utf8");
+        if (!text.includes(`"${appOrigin}"`)) {
+          text = text.replace(
+            "const PREDEFINED_SERVERS = [",
+            `const PREDEFINED_SERVERS = [\n  "${appOrigin}",`
+          );
+          data = Buffer.from(text, "utf8");
+        }
       } else if (item.name === "manifest.json" && appOrigin) {
         try {
           const manifest = JSON.parse(data.toString("utf8")) as {

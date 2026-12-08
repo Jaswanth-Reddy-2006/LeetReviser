@@ -41,7 +41,7 @@ function render(status) {
     }
   } else {
     serverDot.className = "dot dot-offline";
-    serverStatusEl.textContent = "Server offline (start npm run dev)";
+    serverStatusEl.textContent = "Server offline (open LeetReviser)";
   }
 }
 

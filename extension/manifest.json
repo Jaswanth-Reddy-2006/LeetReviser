@@ -12,9 +12,10 @@
   "permissions": ["alarms", "scripting", "tabs"],
   "host_permissions": [
     "https://leetcode.com/*",
+    "https://leetreviser.vercel.app/*",
+    "https://*.vercel.app/*",
     "http://localhost/*",
-    "http://127.0.0.1/*",
-    "https://*.vercel.app/*"
+    "http://127.0.0.1/*"
   ],
   "background": {
     "service_worker": "background.js"
