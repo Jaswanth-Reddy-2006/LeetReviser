@@ -1,17 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import {
-  CalendarRange,
-  Clock3,
-  Code2,
-  Eye,
-  EyeOff,
-  FileText,
-  Lock,
-  RefreshCw,
-  Video,
-} from "lucide-react";
+import { CalendarRange, Eye, EyeOff, Lock, RefreshCw, Video } from "lucide-react";
 import { Logo } from "@/components/Logo";
 
 interface LandingViewProps {
@@ -105,59 +95,6 @@ export function LandingView({ onAuthenticated }: LandingViewProps) {
               <p className="text-xs leading-relaxed text-[#9CA3AF]">
                 Set your own Easy, Medium, and Hard review intervals anytime in Settings.
               </p>
-            </div>
-          </div>
-
-          {/* UI-Based How LeetReviser Works Flow */}
-          <div className="rounded-2xl border border-[#333333] bg-[#222222]/90 p-5 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-[#FFA116]">
-                How LeetReviser Works
-              </span>
-              <span className="rounded-full border border-[#383838] bg-[#282828] px-2.5 py-0.5 text-[11px] font-medium text-[#9CA3AF]">
-                Isolated Private Workspace
-              </span>
-            </div>
-
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <div className="rounded-xl border border-[#383838] bg-[#1E1E1E] p-3.5 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="rounded-md bg-[#2E2518] px-2 py-0.5 font-mono text-[10px] font-bold text-[#FFA116]">
-                    01
-                  </span>
-                  <Code2 className="h-3.5 w-3.5 text-[#00B8A3]" />
-                </div>
-                <div className="text-xs font-bold text-[#EFF1F6]">Solve &amp; Capture</div>
-                <p className="text-[11px] leading-relaxed text-[#9CA3AF]">
-                  Accepted LeetCode solves are logged with the highest-scoring solution per language.
-                </p>
-              </div>
-
-              <div className="rounded-xl border border-[#383838] bg-[#1E1E1E] p-3.5 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="rounded-md bg-[#2E2518] px-2 py-0.5 font-mono text-[10px] font-bold text-[#FFA116]">
-                    02
-                  </span>
-                  <Clock3 className="h-3.5 w-3.5 text-[#FFA116]" />
-                </div>
-                <div className="text-xs font-bold text-[#EFF1F6]">Adaptive Schedule</div>
-                <p className="text-[11px] leading-relaxed text-[#9CA3AF]">
-                  Due-date reviews advance your revision count and plan the next cycle from completion.
-                </p>
-              </div>
-
-              <div className="rounded-xl border border-[#383838] bg-[#1E1E1E] p-3.5 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="rounded-md bg-[#2E2518] px-2 py-0.5 font-mono text-[10px] font-bold text-[#FFA116]">
-                    03
-                  </span>
-                  <FileText className="h-3.5 w-3.5 text-[#00B8A3]" />
-                </div>
-                <div className="text-xs font-bold text-[#EFF1F6]">Review &amp; Export</div>
-                <p className="text-[11px] leading-relaxed text-[#9CA3AF]">
-                  Revisit notes and inline tutorials, then export clean topic-filtered PDF sheets.
-                </p>
-              </div>
             </div>
           </div>
         </section>

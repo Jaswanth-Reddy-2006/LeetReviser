@@ -6,10 +6,14 @@ import { useCallback, useEffect, useState } from "react";
 import {
   ArrowLeft,
   CalendarClock,
+  Check,
+  Copy,
   Download,
   ExternalLink,
+  KeyRound,
   LogOut,
   Minus,
+  Pencil,
   Plus,
   Puzzle,
   RotateCcw,
@@ -33,6 +37,7 @@ interface InvitedUserView {
   email: string;
   name: string;
   role: "owner" | "member";
+  passcode?: string;
 }
 
 const DIFFICULTY_META: Record<
@@ -74,6 +79,10 @@ export default function SettingsPage() {
   const [inviteName, setInviteName] = useState("");
   const [inviteEmail, setInviteEmail] = useState("");
   const [invitePasscode, setInvitePasscode] = useState("");
+  const [copiedEmail, setCopiedEmail] = useState<string | null>(null);
+  const [editingEmail, setEditingEmail] = useState<string | null>(null);
+  const [editingPasscode, setEditingPasscode] = useState("");
+  const [savingPasscode, setSavingPasscode] = useState(false);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -192,6 +201,30 @@ export default function SettingsPage() {
     }
   }
 
+  async function handleUpdateMemberPasscode(email: string) {
+    const trimmed = editingPasscode.trim();
+    if (!trimmed) return;
+    setSavingPasscode(true);
+    try {
+      const res = await fetch("/api/users", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, passcode: trimmed }),
+      });
+      const data = await res.json();
+      if (res.ok && Array.isArray(data.users)) {
+        setUsers(data.users);
+        setEditingEmail(null);
+        setEditingPasscode("");
+        showToast(`Updated password for ${email}`);
+      } else {
+        showToast(data.error || "Failed to update password");
+      }
+    } finally {
+      setSavingPasscode(false);
+    }
+  }
+
   async function handleRemoveUser(email: string) {
     const res = await fetch(`/api/users?email=${encodeURIComponent(email)}`, {
       method: "DELETE",
@@ -305,30 +338,110 @@ export default function SettingsPage() {
             </div>
 
             <ul className="space-y-2">
-              {users.map((u) => (
-                <li
-                  key={u.email}
-                  className="flex items-center justify-between rounded-lg border border-[#383838] bg-[#1E1E1E] px-3.5 py-2.5 text-xs"
-                >
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-bold text-[#EFF1F6]">{u.name}</span>
-                    <span className="text-[#9CA3AF]">{u.email}</span>
-                    <span className="rounded bg-[#2E2514] px-1.5 py-0.5 text-[10px] font-bold uppercase text-[#FFC01E]">
-                      {u.role === "owner" ? "Super Admin" : "Member"}
-                    </span>
-                  </div>
-                  {u.role !== "owner" && (
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveUser(u.email)}
-                      className="text-[#9CA3AF] hover:text-[#FF375F]"
-                      title="Remove access"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  )}
-                </li>
-              ))}
+              {users.map((u) => {
+                const isMember = u.role !== "owner";
+                const isEditing = editingEmail === u.email;
+                return (
+                  <li
+                    key={u.email}
+                    className="space-y-2 rounded-lg border border-[#383838] bg-[#1E1E1E] px-3.5 py-2.5 text-xs"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-bold text-[#EFF1F6]">{u.name}</span>
+                        <span className="text-[#9CA3AF]">{u.email}</span>
+                        <span className="rounded bg-[#2E2514] px-1.5 py-0.5 text-[10px] font-bold uppercase text-[#FFC01E]">
+                          {isMember ? "Member" : "Super Admin"}
+                        </span>
+                        {isMember && u.passcode && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard?.writeText(u.passcode || "");
+                              setCopiedEmail(u.email);
+                              setTimeout(
+                                () => setCopiedEmail((c) => (c === u.email ? null : c)),
+                                2000
+                              );
+                            }}
+                            title="Copy member passcode"
+                            className="inline-flex items-center gap-1.5 rounded border border-[#383838] bg-[#282828] px-2 py-0.5 font-mono text-[11px] text-[#EFF1F6] transition hover:border-[#FFA116]/60"
+                          >
+                            <KeyRound className="h-3 w-3 text-[#FFA116]" />
+                            <span>{u.passcode}</span>
+                            {copiedEmail === u.email ? (
+                              <Check className="h-3 w-3 text-[#00B8A3]" />
+                            ) : (
+                              <Copy className="h-3 w-3 text-[#9CA3AF]" />
+                            )}
+                          </button>
+                        )}
+                      </div>
+
+                      {isMember && (
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (isEditing) {
+                                setEditingEmail(null);
+                                setEditingPasscode("");
+                              } else {
+                                setEditingEmail(u.email);
+                                setEditingPasscode(u.passcode || "");
+                              }
+                            }}
+                            className="inline-flex items-center gap-1 rounded border border-[#383838] bg-[#282828] px-2 py-1 text-[11px] font-semibold text-[#9CA3AF] transition hover:border-[#FFA116]/60 hover:text-[#FFA116]"
+                            title="Edit member password"
+                          >
+                            <Pencil className="h-3 w-3" />
+                            <span>{isEditing ? "Close" : "Edit Password"}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveUser(u.email)}
+                            className="text-[#9CA3AF] hover:text-[#FF375F]"
+                            title="Remove access"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    {isMember && isEditing && (
+                      <div className="flex flex-wrap items-center gap-2 border-t border-[#2E2E2E] pt-2">
+                        <input
+                          type="text"
+                          value={editingPasscode}
+                          onChange={(e) => setEditingPasscode(e.target.value)}
+                          placeholder="New member password"
+                          className="min-w-[180px] flex-1 rounded-lg border border-[#3E3E3E] bg-[#282828] px-3 py-1.5 font-mono text-xs text-[#EFF1F6] placeholder:text-[#6B7280] focus:border-[#FFA116] focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          disabled={savingPasscode || !editingPasscode.trim()}
+                          onClick={() => handleUpdateMemberPasscode(u.email)}
+                          className="inline-flex items-center gap-1 rounded-lg bg-[#FFA116] px-3 py-1.5 text-xs font-bold text-[#1A1A1A] hover:bg-[#FFB340] disabled:opacity-50"
+                        >
+                          <Save className="h-3 w-3" />
+                          {savingPasscode ? "Saving..." : "Save"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingEmail(null);
+                            setEditingPasscode("");
+                          }}
+                          className="rounded-lg border border-[#3E3E3E] bg-[#282828] px-2.5 py-1.5 text-xs font-semibold text-[#9CA3AF] hover:text-[#EFF1F6]"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
 
             <form onSubmit={handleInviteUser} className="grid grid-cols-1 gap-2 pt-1 sm:grid-cols-12">
