@@ -1,72 +1,99 @@
-# LeetReviser
+<div align="center">
 
-**LeetReviser** is an invite-only, spaced-repetition DSA & LeetCode revision tracker built with **Next.js (App Router)**, **Tailwind CSS v4**, **Neon PostgreSQL**, and a **Manifest V3 Chrome Extension**. It automatically captures accepted LeetCode submissions, preserves your highest-scoring code per programming language, schedules adaptive review cycles from your actual completion dates, stores YouTube tutorials and personal/AI notes, and exports clean topic-filtered study PDFs.
+<!-- Animated Typing Header -->
+<a href="https://leetreviser.vercel.app">
+  <img src="https://readme-typing-svg.demolab.com?font=Inter&weight=800&size=34&duration=3200&pause=1200&color=FFA116&center=true&vCenter=true&width=680&lines=LeetReviser+%E2%80%94+Spaced+Repetition+for+LeetCode;Best-Score+Multi-Language+Code+Tracking;Auto-Capture+Extension+%2B+Topic+PDF+Export" alt="LeetReviser Animated Header" />
+</a>
+
+<p align="center">
+  <strong>Never forget a solved LeetCode problem again.</strong><br/>
+  Invite-only, multi-tenant DSA revision tracker powered by Next.js, Neon PostgreSQL, and a zero-storage Chrome Extension.
+</p>
+
+<!-- Live Status & Tech Badges -->
+<p align="center">
+  <a href="https://leetreviser.vercel.app">
+    <img src="https://img.shields.io/badge/Live_App-leetreviser.vercel.app-FFA116?style=for-the-badge&logo=vercel&logoColor=1A1A1A" alt="Live App" />
+  </a>
+  <img src="https://img.shields.io/badge/Next.js-16-000000?style=for-the-badge&logo=nextdotjs&logoColor=white" alt="Next.js 16" />
+  <img src="https://img.shields.io/badge/React-19-20232A?style=for-the-badge&logo=react&logoColor=61DAFB" alt="React 19" />
+  <img src="https://img.shields.io/badge/TypeScript-5.9-3178C6?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript" />
+  <img src="https://img.shields.io/badge/Neon-PostgreSQL-00E599?style=for-the-badge&logo=postgresql&logoColor=1A1A1A" alt="Neon PostgreSQL" />
+  <img src="https://img.shields.io/badge/Extension-Manifest_V3-4285F4?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Chrome MV3" />
+</p>
+
+<p align="center">
+  <a href="#-how-it-works">How It Works</a> •
+  <a href="#-core-features">Features</a> •
+  <a href="#-architecture--isolation">Architecture</a> •
+  <a href="#-quick-start">Quick Start</a> •
+  <a href="#-chrome-extension">Chrome Extension</a>
+</p>
+
+</div>
 
 ---
 
-## Key Features
+## ⚡ How It Works
 
-- **Focused Workspace & Dashboard (`/`)**
-  - Clean summary cards for **Due Today**, **Questions Solved**, **Total Revisions**, and **Long Term Retained**.
-  - Quick links to the full **Problems** table (`/problems`), **Log Question** (`/log`), **Export PDF** (`/export`), and **Settings** (`/settings`).
-  - Difficulty breakdown, topic coverage overview, and quick review cards for due problems.
-- **Smart Spaced Repetition & Accurate Revision Counting**
-  - Re-submitting an accepted problem on the **same day** refreshes notes/code without falsely incrementing the revision count.
-  - Solving on or after the scheduled due date advances the revision cycle and calculates the **next review date from your actual completion date**, including handling overdue solves.
-  - Default customizable review intervals (`src/lib/spaced-repetition.ts`):
-    - **Easy:** `4, 10, 21, 45` days
-    - **Medium:** `2, 5, 12, 25, 45` days
-    - **Hard:** `1, 3, 7, 15, 30` days
-  - Supports custom per-difficulty intervals globally in Settings as well as per-problem overrides.
-- **Best-Score Multi-Language Tracking**
-  - Only **Accepted** submissions are recorded (failed/wrong submissions are rejected and never stored).
-  - Tracks solutions across **multiple programming languages** on the same problem (e.g., C++, Python3, Java, TypeScript) and retains the **highest-scoring solution per language**.
-- **Tutorials, AI Summaries & Notes (`/[slug]`)**
-  - Store notes to your future self, AI takeaways, custom study fields, and linked YouTube tutorial URLs with inline playback.
-- **Clean Topic-Filtered PDF Export (`/export` & `/api/export/pdf`)**
-  - Filter by one or multiple topics and difficulty (`Easy`, `Medium`, `Hard`, or `All`), or export an individual problem PDF containing problem metadata, notes, and best-scored solutions per language.
-- **MV3 Chrome Extension (`extension/`)**
-  - Stateless, zero-storage extension (`no chrome.storage`) that detects accepted LeetCode submissions via `page-hook.js` / `content.js` and syncs them directly to your signed-in LeetReviser account.
-  - Downloadable directly from Settings (`/api/extension/download`), dynamically injecting your live deployment origin into `manifest.json` and `background.js`.
-- **Per-User Workspace Isolation & Super Admin Controls**
-  - Each user (`problems`, `solve_logs`, and `user_settings`) is strictly isolated by `user_email`, giving every account completely separate problems, schedules, logs, and custom cycle intervals.
-  - Only the **Super Admin** (`owner` role) can list, create, or remove workspace users (`/api/users`). Member accounts cannot view or manage users.
-  - Invite-only access (`POST /api/auth/login`) with constant-time passcode comparison (`crypto.timingSafeEqual`), HMAC-SHA256 `HttpOnly` session cookies (`src/lib/session.ts`), and **login-only brute-force rate limiting** (5 failed attempts per 15-minute window per IP + email).
+```mermaid
+flowchart LR
+    LC["LeetCode Accepted Solve"] -->|"page-hook + content.js"| EXT["Stateless MV3 Extension"]
+    EXT -->|"POST /api/submissions (Session Cookie)"| API["Next.js App Router API"]
+    UI["Manual Log / Review UI"] -->|"Authenticated Requests"| API
+    API -->|"Scoped by user_email"| DB[("Neon PostgreSQL")]
+    API -->|"pdf-lib Export"| PDF["Topic-Filtered Study PDF"]
+    DB -->|"Custom E/M/H Cycles"| SCHED["Due-Date Revision Engine"]
+```
+
+---
+
+## ✨ Core Features
+
+| Capability | Details |
+| :--- | :--- |
+| **Smart Spaced Repetition** | Re-submitting on the **same day** refreshes notes/code without inflating revisions. Solving on or after the due date schedules the next interval **from your actual solve date**, including overdue solves. |
+| **Best-Score Multi-Language Tracking** | Only **Accepted** submissions are recorded (failed submissions are rejected). Retains your **highest-scoring solution per language** (e.g. C++, Python3, Java, TypeScript) on every problem. |
+| **Custom Easy / Medium / Hard Cycles** | Default intervals: **Easy** `[4, 10, 21, 45]`, **Medium** `[2, 5, 12, 25, 45]`, **Hard** `[1, 3, 7, 15, 30]` days — customizable per user globally in Settings or per problem. |
+| **Tutorials & Notes Workspace** | Watch linked YouTube tutorials inline, store AI summaries, custom fields, and notes to your future self inside `/[slug]`. |
+| **Topic-Filtered PDF Export** | Export clean, focused study PDFs (`/export` & `/api/export/pdf`) filtered by topic tags and difficulty, containing notes and best-scored solutions per language. |
+| **Zero-Storage Chrome Extension** | Stateless MV3 extension (`extension/`) with zero `chrome.storage` persistence. Download dynamically from **Settings** (`/api/extension/download`) with your live origin pre-injected. |
+| **Strict Per-User Isolation & RBAC** | Every user's `problems`, `solve_logs`, and `user_settings` are isolated by `user_email`. Only the **Super Admin** (`owner` role) can view, add, or remove workspace users. |
+
+---
+
+## 🔒 Architecture & Isolation
+
+- **Super Admin vs. Member Isolation:**
+  - `owner` (Super Admin) manages invite access in **Settings** (`GET / POST / DELETE /api/users`).
+  - `member` accounts get completely isolated problems, solve logs, and cycle intervals, and receive `403` on user management APIs.
+- **Security Hardening:**
+  - Constant-time passcode comparison (`crypto.timingSafeEqual`) in `src/app/api/auth/login/route.ts`.
+  - HMAC-SHA256 `HttpOnly` session cookies (`src/lib/session.ts`).
+  - Login-only brute-force protection (**5 failed attempts per 15-minute window** per IP + email -> `HTTP 429` with `Retry-After`).
   - Security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`) configured in `next.config.ts`.
-  - Serverless-safe **Neon PostgreSQL** pooling via `pg` with automated schema initialization (`src/lib/db.ts`).
 
----
-
-## Tech Stack
-
-- **Framework:** Next.js 16 (`^16.1.1`) + React 19 (`^19.2.3`) + TypeScript (`^5.9.3`)
-- **Styling:** Tailwind CSS v4 (`@tailwindcss/postcss`) + `lucide-react`
-- **Database:** PostgreSQL (`pg ^8.23.1`) — configured for **Neon Serverless Postgres**
-- **PDF Generation:** `pdf-lib` (`^1.17.1`)
-- **Browser Extension:** Chrome Manifest V3 (`extension/`)
-
----
-
-## Project Structure
+<details>
+<summary><strong>📁 Project Structure (Click to expand)</strong></summary>
 
 ```text
 DSA-Tracker/
-├── extension/                    # Chrome Extension (Manifest V3)
+├── extension/                    # Stateless Chrome Extension (Manifest V3)
 │   ├── icons/                    # Extension icons (16, 32, 48, 128)
-│   ├── background.js             # Background sync worker
-│   ├── content.js                # Content script bridge
-│   ├── manifest.json             # MV3 manifest
-│   ├── page-hook.js              # LeetCode accepted-submission hook
+│   ├── background.js             # Service worker syncing with active LeetReviser origin
+│   ├── content.js                # LeetCode page bridge & GraphQL metadata fetcher
+│   ├── manifest.json             # MV3 manifest (no storage permission)
+│   ├── page-hook.js              # Intercepts Accepted LeetCode submissions
 │   ├── popup.html                # Extension popup UI
-│   └── popup.js                  # Extension popup logic
+│   └── popup.js                  # Popup status & toggle controls
 ├── src/
 │   ├── app/
 │   │   ├── [slug]/page.tsx       # Problem detail, multi-lang solutions, notes & YouTube player
 │   │   ├── export/page.tsx       # Topic & difficulty filtered PDF export page
 │   │   ├── log/page.tsx          # Manual problem & solution logging page
-│   │   ├── problems/page.tsx     # Full filterable problems directory
-│   │   ├── settings/page.tsx     # Custom cycles, invite users, extension download & sign out
-│   │   ├── page.tsx              # Dashboard / Landing gate
+│   │   ├── problems/page.tsx     # Filterable problems directory
+│   │   ├── settings/page.tsx     # Custom cycles, extension download & Super Admin user panel
+│   │   ├── page.tsx              # Dashboard / Invite-only Landing gate
 │   │   └── api/
 │   │       ├── auth/{login,logout,me}/route.ts
 │   │       ├── cycles/route.ts
@@ -79,11 +106,11 @@ DSA-Tracker/
 │   │       └── users/route.ts
 │   ├── components/
 │   │   ├── DifficultyBadge.tsx
-│   │   ├── LandingView.tsx       # Invite-only sign-in view
+│   │   ├── LandingView.tsx
 │   │   ├── Logo.tsx
 │   │   └── Navbar.tsx
 │   └── lib/
-│       ├── db.ts                 # Neon PostgreSQL connection pool & schema bootstrap
+│       ├── db.ts                 # Neon PostgreSQL connection pool & per-user schema bootstrap
 │       ├── pdf.ts                # pdf-lib generator for problem/topic notes & code
 │       ├── repository.ts         # Per-user data access & best-score tracking
 │       ├── session.ts            # HMAC cookie signing & invite-only user store
@@ -97,75 +124,51 @@ DSA-Tracker/
 └── tsconfig.json
 ```
 
+</details>
+
 ---
 
-## Local Development
+## 🚀 Quick Start
 
-### 1. Install Dependencies
+<details>
+<summary><strong>1. Local Development & Environment Variables</strong></summary>
 
 ```bash
 npm install
-```
-
-### 2. Configure Environment Variables
-
-Copy `.env.example` to `.env.local` and fill in your values:
-
-```bash
 cp .env.example .env.local
+npm run dev
 ```
 
 | Variable | Required | Description |
 | :--- | :--- | :--- |
-| `DATABASE_URL` | **Yes (Production)** | Neon PostgreSQL connection string (e.g. `postgresql://user:pass@host/neondb?sslmode=require`) |
-| `LEETREVISER_SECRET` | **Yes (Production)** | Long random secret string (e.g. 64 hex chars) used to sign HMAC session cookies |
-| `LEETREVISER_USERS` | Optional | Comma-separated initial users (`email:passcode:Role`), overrides DB seeding if set |
+| `DATABASE_URL` | **Yes (Production)** | Neon PostgreSQL pooled connection string (`?sslmode=require`) |
+| `LEETREVISER_SECRET` | **Yes (Production)** | 64-char random hex secret (`openssl rand -hex 32`) for HMAC cookies |
+| `LEETREVISER_USERS` | Optional | Comma-separated fallback users (`email:passcode:Role`) |
 | `NEXT_PUBLIC_CHROME_STORE_URL` | Optional | Chrome Web Store URL for one-click install if published |
 
-> **Note:** Never commit `.env.local` to source control. It is ignored by `.gitignore`.
-
-### 3. Run Locally
-
-```bash
-npm run dev
-```
-
-Open [http://localhost:3000](http://localhost:3000) in your browser. On first startup with `DATABASE_URL` set, LeetReviser automatically creates the PostgreSQL tables.
-
-### 4. Type Check & Production Build
+Verify types and build cleanly:
 
 ```bash
 npm run typecheck
 npm run build
 ```
 
----
+</details>
 
-## Deploying to Vercel + Neon
+<details>
+<summary><strong>2. Deploying to Vercel + Neon</strong></summary>
 
-1. Push this repository to **GitHub** (keep `.env.local` out of Git).
-2. Import the repository in the **Vercel Dashboard**.
-3. Add the required Environment Variables in **Vercel Project Settings -> Environment Variables**:
-   - `DATABASE_URL`: Your Neon PostgreSQL pooled connection string
-   - `LEETREVISER_SECRET`: A fresh cryptographically random secret string (generate via `openssl rand -hex 32`)
-   - `LEETREVISER_USERS` *(optional)*: Initial workspace accounts
-4. Deploy! Verify database connectivity at `/api/health`.
+1. Import this GitHub repository in **Vercel**.
+2. Add `DATABASE_URL` and `LEETREVISER_SECRET` under **Project Settings -> Environment Variables**.
+3. Deploy — verify PostgreSQL health at `/api/health`.
 
----
-
-## Installing the Chrome Extension
-
-1. Sign in to your running LeetReviser app (local or deployed on Vercel).
-2. Open **Settings** (`/settings`) and click **Download Extension ZIP** (`/api/extension/download`).
-   - The server dynamically packages `extension/` with your active origin pre-configured in `manifest.json` and `background.js`.
-3. Extract the downloaded ZIP archive.
-4. Open `chrome://extensions` in Chrome, enable **Developer mode**, click **Load unpacked**, and select the extracted folder.
-5. Solve any problem on LeetCode — accepted submissions will sync automatically while keeping your highest-scoring code per language.
+</details>
 
 ---
 
-## Security Notes
+## 🧩 Chrome Extension
 
-- **Private Access:** No public self-registration endpoints exist; access is controlled by the workspace owner.
-- **Rate Limiting:** `POST /api/auth/login` limits failed sign-in attempts to 5 tries per 15-minute window per IP + email (`HTTP 429` with `Retry-After`).
-- **Database Credentials:** Keep your `DATABASE_URL` and `LEETREVISER_SECRET` exclusively inside `.env.local` locally and Vercel Environment Variables in production.
+1. Sign in to **[https://leetreviser.vercel.app](https://leetreviser.vercel.app)** (or your local instance).
+2. Go to **Settings** (`/settings`) and click **Download Extension (.zip)** (`/api/extension/download`).
+3. Extract the archive, open `chrome://extensions`, enable **Developer mode**, and click **Load unpacked**.
+4. Solve problems on LeetCode — accepted submissions sync straight to your personal account without storing any data inside the extension.
