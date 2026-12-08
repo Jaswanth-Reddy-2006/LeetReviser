@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import {
   createSessionToken,
   getAllowedUsers,
+  getSessionCookieOptions,
   SESSION_COOKIE_NAME,
 } from "@/lib/session";
 
@@ -105,17 +106,7 @@ export async function POST(req: NextRequest) {
       user: { email: matched.email, name: matched.name, role: matched.role },
     });
 
-    const isHttps =
-      req.nextUrl.protocol === "https:" ||
-      req.headers.get("x-forwarded-proto") === "https";
-
-    res.cookies.set(SESSION_COOKIE_NAME, token, {
-      httpOnly: true,
-      sameSite: "lax",
-      secure: isHttps,
-      path: "/",
-      maxAge: 60 * 60 * 24 * 30,
-    });
+    res.cookies.set(SESSION_COOKIE_NAME, token, getSessionCookieOptions(req));
 
     return res;
   } catch {

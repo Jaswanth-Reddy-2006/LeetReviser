@@ -172,7 +172,7 @@
     };
   }
 
-  function showToast(text, problemUrl, isError = false) {
+  function showToast(text, actionUrl, isError = false, actionLabel = "Open in LeetReviser →") {
     const existing = document.getElementById("leetreviser-toast");
     if (existing) existing.remove();
 
@@ -200,19 +200,19 @@
     msgSpan.textContent = text;
     toast.appendChild(msgSpan);
 
-    if (problemUrl && !isError) {
+    if (actionUrl) {
       const link = document.createElement("a");
-      link.href = problemUrl;
+      link.href = actionUrl;
       link.target = "_blank";
       link.rel = "noreferrer";
-      link.textContent = "Open in LeetReviser →";
+      link.textContent = actionLabel;
       link.style.cssText =
         "display:inline-block;margin-top:6px;font-size:12px;font-weight:700;color:#FFA116;text-decoration:none;";
       toast.appendChild(link);
     }
 
     document.body.appendChild(toast);
-    setTimeout(() => toast.remove(), 6000);
+    setTimeout(() => toast.remove(), 7000);
   }
 
   async function syncProblem({
@@ -281,10 +281,14 @@
     };
 
     try {
+      if (!hasValidRuntime()) {
+        safeCleanup();
+        return;
+      }
       chrome.runtime.sendMessage({ type: "RECORD_SUBMISSION", payload }, (response) => {
         if (!hasValidRuntime()) return;
-        if (chrome.runtime.lastError) {
-          showToast("LeetReviser: Extension disconnected. Reload LeetCode tab.", null, true);
+        if (chrome.runtime?.lastError) {
+          showToast("LeetReviser: Extension reloaded. Refresh LeetCode tab.", null, true);
           return;
         }
         if (response?.ok) {
@@ -301,12 +305,14 @@
             ? `${problemTitle} (${exactLang || "Code"}) revised · #${revCount}`
             : response.result?.message || `${problemTitle} updated`;
           const openUrl = problemSlug ? `${serverUrl}/${problemSlug}` : serverUrl;
-          showToast(toastText, openUrl, false);
+          showToast(toastText, openUrl, false, "Open in LeetReviser →");
         } else {
+          const fallbackUrl = response?.serverUrl || "https://leetreviser.vercel.app";
           showToast(
-            `LeetReviser: ${response?.error || "Local server is offline"}`,
-            null,
-            true
+            `LeetReviser: ${response?.error || "Server unreachable"}`,
+            fallbackUrl,
+            true,
+            "Sign in at LeetReviser →"
           );
         }
       });
@@ -382,7 +388,7 @@
       runtimePercentile,
       memoryPercentile,
       note: metricsNote,
-    });
+    }).catch(() => safeCleanup());
   }
 
   const observer = new MutationObserver(() => {
@@ -404,7 +410,7 @@
         resultText
       )
     ) {
-      syncProblem({ note: "Accepted on LeetCode" });
+      syncProblem({ note: "Accepted on LeetCode" }).catch(() => safeCleanup());
     }
   });
 

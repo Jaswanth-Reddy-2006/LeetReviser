@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import { cookies } from "next/headers";
+import type { NextRequest } from "next/server";
 import { getReadyPgPool } from "./db";
 
 export interface AllowedUser {
@@ -145,6 +146,20 @@ export async function getSessionUser(): Promise<SessionUser | null> {
   const cookieStore = await cookies();
   const token = cookieStore.get(SESSION_COOKIE)?.value;
   return verifySessionToken(token);
+}
+
+export function getSessionCookieOptions(req: NextRequest, maxAge = 60 * 60 * 24 * 30) {
+  const isHttps =
+    req.nextUrl.protocol === "https:" ||
+    req.headers.get("x-forwarded-proto") === "https";
+
+  return {
+    httpOnly: true,
+    sameSite: (isHttps ? "none" : "lax") as "none" | "lax",
+    secure: isHttps,
+    path: "/",
+    maxAge,
+  };
 }
 
 export const SESSION_COOKIE_NAME = SESSION_COOKIE;

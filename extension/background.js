@@ -123,7 +123,9 @@ async function postSubmission(payload) {
     throw new Error("LeetReviser server is unreachable");
   }
   if (!live.authenticated) {
-    throw new Error("Sign in at LeetReviser first");
+    const err = new Error("Sign in at LeetReviser in this Chrome browser first");
+    err.serverUrl = live.baseUrl;
+    throw err;
   }
 
   const response = await fetch(`${live.baseUrl}/api/submissions`, {
@@ -135,7 +137,9 @@ async function postSubmission(payload) {
 
   const data = await response.json();
   if (!response.ok) {
-    throw new Error(data.error || `HTTP ${response.status}`);
+    const err = new Error(data.error || `HTTP ${response.status}`);
+    err.serverUrl = live.baseUrl;
+    throw err;
   }
 
   await getServerStatus();
@@ -187,7 +191,13 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message?.type === "RECORD_SUBMISSION") {
     postSubmission(message.payload)
       .then((result) => sendResponse({ ok: true, result }))
-      .catch((error) => sendResponse({ ok: false, error: error.message }));
+      .catch((error) =>
+        sendResponse({
+          ok: false,
+          error: error?.message || "Failed to record submission",
+          serverUrl: error?.serverUrl || null,
+        })
+      );
     return true;
   }
 
