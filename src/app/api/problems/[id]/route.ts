@@ -12,8 +12,8 @@ export async function OPTIONS() {
   return new NextResponse(null, { status: 204 });
 }
 
-async function resolveProblem(idOrSlug: string) {
-  const { problems, summary } = await listProblemsWithSummary();
+async function resolveProblem(userEmail: string, idOrSlug: string) {
+  const { problems, summary } = await listProblemsWithSummary(userEmail);
   const numericId = Number(idOrSlug);
   const problem =
     Number.isInteger(numericId) && numericId > 0
@@ -32,12 +32,12 @@ export async function GET(
   }
 
   const { id } = await context.params;
-  const { problem, cycleConfig } = await resolveProblem(id);
+  const { problem, cycleConfig } = await resolveProblem(user.email, id);
   if (!problem) {
     return NextResponse.json({ error: "Problem not found" }, { status: 404 });
   }
 
-  const logs = await getProblemLogs(problem.id);
+  const logs = await getProblemLogs(user.email, problem.id);
   return NextResponse.json({ problem, logs, cycleConfig });
 }
 
@@ -51,14 +51,14 @@ export async function PATCH(
   }
 
   const { id } = await context.params;
-  const { problem: target } = await resolveProblem(id);
+  const { problem: target } = await resolveProblem(user.email, id);
   if (!target) {
     return NextResponse.json({ error: "Problem not found" }, { status: 404 });
   }
 
   try {
     const patch = (await req.json()) as ProblemPatchPayload;
-    const result = await updateProblemById(target.id, patch);
+    const result = await updateProblemById(user.email, target.id, patch);
     if (!result.problem) {
       return NextResponse.json({ error: "Problem not found" }, { status: 404 });
     }
@@ -81,12 +81,12 @@ export async function DELETE(
   }
 
   const { id } = await context.params;
-  const { problem: target } = await resolveProblem(id);
+  const { problem: target } = await resolveProblem(user.email, id);
   if (!target) {
     return NextResponse.json({ error: "Problem not found" }, { status: 404 });
   }
 
-  const deleted = await deleteProblemById(target.id);
+  const deleted = await deleteProblemById(user.email, target.id);
   if (!deleted) {
     return NextResponse.json({ error: "Problem not found" }, { status: 404 });
   }

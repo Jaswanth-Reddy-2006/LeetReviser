@@ -9,7 +9,7 @@
     "48": "icons/icon48.png",
     "128": "icons/icon128.png"
   },
-  "permissions": ["storage", "alarms", "scripting", "tabs"],
+  "permissions": ["alarms", "scripting", "tabs"],
   "host_permissions": [
     "https://leetcode.com/*",
     "http://localhost/*",

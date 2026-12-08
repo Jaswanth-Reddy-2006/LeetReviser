@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { deleteUserData } from "@/lib/repository";
 import {
   getAllowedUsers,
   getSessionUser,
@@ -8,8 +9,8 @@ import {
 
 export async function GET() {
   const session = await getSessionUser();
-  if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!session || session.role !== "owner") {
+    return NextResponse.json({ error: "Super admin access required" }, { status: 403 });
   }
   const users = await getAllowedUsers();
   return NextResponse.json({
@@ -70,6 +71,7 @@ export async function DELETE(req: NextRequest) {
 
   const nextUsers = users.filter((u) => u.email.toLowerCase() !== email);
   await saveAllowedUsers(nextUsers);
+  await deleteUserData(email);
   return NextResponse.json({
     users: nextUsers.map((u) => ({ email: u.email, name: u.name, role: u.role })),
   });

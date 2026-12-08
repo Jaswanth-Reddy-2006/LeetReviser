@@ -42,7 +42,8 @@ export async function ensurePostgresSchema(pool: Pool): Promise<void> {
       await pool.query(`
         CREATE TABLE IF NOT EXISTS problems (
           id SERIAL PRIMARY KEY,
-          slug TEXT NOT NULL UNIQUE,
+          user_email TEXT NOT NULL DEFAULT '',
+          slug TEXT NOT NULL,
           leetcode_number INTEGER,
           title TEXT NOT NULL,
           url TEXT NOT NULL,
@@ -68,11 +69,14 @@ export async function ensurePostgresSchema(pool: Pool): Promise<void> {
           updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         );
 
+        ALTER TABLE problems ADD COLUMN IF NOT EXISTS user_email TEXT NOT NULL DEFAULT '';
         ALTER TABLE problems ADD COLUMN IF NOT EXISTS custom_cycle_days JSONB;
         ALTER TABLE problems ADD COLUMN IF NOT EXISTS solutions JSONB NOT NULL DEFAULT '[]'::jsonb;
+        ALTER TABLE problems DROP CONSTRAINT IF EXISTS problems_slug_key;
 
         CREATE TABLE IF NOT EXISTS solve_logs (
           id SERIAL PRIMARY KEY,
+          user_email TEXT NOT NULL DEFAULT '',
           problem_id INTEGER NOT NULL REFERENCES problems(id) ON DELETE CASCADE,
           solved_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
           days_since_previous INTEGER,
@@ -83,10 +87,14 @@ export async function ensurePostgresSchema(pool: Pool): Promise<void> {
           source TEXT NOT NULL DEFAULT 'manual'
         );
 
-        CREATE TABLE IF NOT EXISTS app_settings (
-          key TEXT PRIMARY KEY,
+        ALTER TABLE solve_logs ADD COLUMN IF NOT EXISTS user_email TEXT NOT NULL DEFAULT '';
+
+        CREATE TABLE IF NOT EXISTS user_settings (
+          user_email TEXT NOT NULL,
+          key TEXT NOT NULL,
           value JSONB NOT NULL,
-          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          PRIMARY KEY (user_email, key)
         );
 
         CREATE TABLE IF NOT EXISTS allowed_users (
@@ -97,9 +105,10 @@ export async function ensurePostgresSchema(pool: Pool): Promise<void> {
           created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         );
 
-        CREATE INDEX IF NOT EXISTS idx_problems_next_review ON problems (next_review_at ASC);
-        CREATE INDEX IF NOT EXISTS idx_problems_last_solved ON problems (last_solved_at DESC);
-        CREATE INDEX IF NOT EXISTS idx_solve_logs_problem_solved ON solve_logs (problem_id, solved_at DESC);
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_problems_user_slug ON problems (user_email, slug);
+        CREATE INDEX IF NOT EXISTS idx_problems_user_review ON problems (user_email, next_review_at ASC);
+        CREATE INDEX IF NOT EXISTS idx_problems_user_solved ON problems (user_email, last_solved_at DESC);
+        CREATE INDEX IF NOT EXISTS idx_solve_logs_user_problem ON solve_logs (user_email, problem_id, solved_at DESC);
       `);
     })().catch((err) => {
       globalThis.__leetreviserSchemaPromise = undefined;

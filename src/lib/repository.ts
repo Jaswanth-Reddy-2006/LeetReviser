@@ -1,5 +1,3 @@
-import fs from "fs/promises";
-import path from "path";
 import type { Pool, PoolClient } from "pg";
 import { getDatabaseUrl, getReadyPgPool } from "./db";
 import {
@@ -26,21 +24,33 @@ import type {
   TutorialLink,
 } from "./types";
 
-interface LocalStoreData {
-  nextProblemId: number;
-  nextLogId: number;
-  problems: ProblemRecord[];
-  solveLogs: SolveLog[];
-  cycleConfig: CycleConfig;
+interface ScopedProblemRecord extends ProblemRecord {
+  userEmail: string;
 }
 
-const LOCAL_STORE_PATH = path.join(process.cwd(), "data", "leetreviser-store.json");
+interface ScopedSolveLog extends SolveLog {
+  userEmail: string;
+}
+
+interface MemoryStoreData {
+  nextProblemId: number;
+  nextLogId: number;
+  problems: ScopedProblemRecord[];
+  solveLogs: ScopedSolveLog[];
+  cycleConfigByUser: Record<string, CycleConfig>;
+}
 
 declare global {
   // eslint-disable-next-line no-var
-  var __leetreviserStoreCache: LocalStoreData | undefined;
-  // eslint-disable-next-line no-var
-  var __leetreviserLocalMigrated: boolean | undefined;
+  var __leetreviserMemoryStore: MemoryStoreData | undefined;
+}
+
+function normalizeUserEmail(userEmail: string): string {
+  const cleaned = (userEmail || "").trim().toLowerCase();
+  if (!cleaned) {
+    throw new Error("User email is required");
+  }
+  return cleaned;
 }
 
 function normalizeSlug(slugOrUrl: string, title: string): string {
@@ -280,198 +290,100 @@ function mapPgLogRow(row: Record<string, unknown>): SolveLog {
   };
 }
 
-async function readLocalFileRaw(): Promise<LocalStoreData | null> {
-  try {
-    const raw = await fs.readFile(LOCAL_STORE_PATH, "utf8");
-    const parsed = JSON.parse(raw) as Partial<LocalStoreData>;
-    const problems = Array.isArray(parsed.problems)
-      ? parsed.problems.map((p) => ({
-          ...p,
-          description: cleanCapturedText(p.description),
-          lastCode: cleanCapturedText(p.lastCode),
-          solutions: hydrateSolutions(p),
-        }))
-      : [];
-    return {
-      nextProblemId: parsed.nextProblemId ?? 1,
-      nextLogId: parsed.nextLogId ?? 1,
-      problems,
-      solveLogs: Array.isArray(parsed.solveLogs) ? parsed.solveLogs : [],
-      cycleConfig: sanitizeCycleConfig(parsed.cycleConfig),
+function getMemoryStore(): MemoryStoreData {
+  if (!globalThis.__leetreviserMemoryStore) {
+    globalThis.__leetreviserMemoryStore = {
+      nextProblemId: 1,
+      nextLogId: 1,
+      problems: [],
+      solveLogs: [],
+      cycleConfigByUser: {},
     };
-  } catch {
-    return null;
   }
+  return globalThis.__leetreviserMemoryStore;
 }
 
-async function readLocalStore(): Promise<LocalStoreData> {
-  if (globalThis.__leetreviserStoreCache) {
-    return globalThis.__leetreviserStoreCache;
-  }
-
-  const parsed = await readLocalFileRaw();
-  globalThis.__leetreviserStoreCache = parsed ?? {
-    nextProblemId: 1,
-    nextLogId: 1,
-    problems: [],
-    solveLogs: [],
-    cycleConfig: { ...DEFAULT_CYCLE_CONFIG },
-  };
-  return globalThis.__leetreviserStoreCache;
+function stripProblemOwner(record: ScopedProblemRecord): ProblemRecord {
+  const { userEmail: _owner, ...rest } = record;
+  return rest;
 }
 
-async function writeLocalStore(data: LocalStoreData): Promise<void> {
-  globalThis.__leetreviserStoreCache = data;
-  await fs.mkdir(path.dirname(LOCAL_STORE_PATH), { recursive: true });
-  await fs.writeFile(LOCAL_STORE_PATH, JSON.stringify(data, null, 2), "utf8");
+function stripLogOwner(record: ScopedSolveLog): SolveLog {
+  const { userEmail: _owner, ...rest } = record;
+  return rest;
 }
 
-async function maybeSeedPostgresFromLocal(pool: Pool): Promise<void> {
-  if (globalThis.__leetreviserLocalMigrated) return;
-  globalThis.__leetreviserLocalMigrated = true;
-
-  try {
-    const countRes = await pool.query(`SELECT COUNT(*)::int AS cnt FROM problems`);
-    if ((countRes.rows[0]?.cnt ?? 0) > 0) return;
-
-    const localData = await readLocalFileRaw();
-    if (!localData) return;
-
-    if (localData.cycleConfig) {
-      await pool.query(
-        `INSERT INTO app_settings (key, value, updated_at)
-         VALUES ('cycle_config', $1::jsonb, NOW())
-         ON CONFLICT (key) DO NOTHING`,
-        [JSON.stringify(localData.cycleConfig)]
-      );
-    }
-
-    for (const p of localData.problems) {
-      const insertRes = await pool.query(
-        `INSERT INTO problems (
-          slug, leetcode_number, title, url, difficulty, topics, description,
-          revision_count, first_solved_at, last_solved_at, next_review_at,
-          cycle_step, ease_factor, interval_days, custom_cycle_days, confidence,
-          notes_to_future_self, ai_summary, tutorial_links, custom_fields,
-          solutions, last_code, last_language, updated_at
-        ) VALUES (
-          $1, $2, $3, $4, $5, $6::jsonb, $7,
-          $8, $9, $10, $11,
-          $12, $13, $14, $15::jsonb, $16,
-          $17, $18, $19::jsonb, $20::jsonb,
-          $21::jsonb, $22, $23, $24
-        ) ON CONFLICT (slug) DO NOTHING RETURNING id`,
-        [
-          p.slug,
-          p.leetcodeNumber ?? null,
-          p.title,
-          p.url,
-          p.difficulty,
-          JSON.stringify(p.topics || []),
-          p.description || "",
-          p.revisionCount || 1,
-          p.firstSolvedAt,
-          p.lastSolvedAt,
-          p.nextReviewAt,
-          p.cycleStep || 0,
-          p.easeFactor || 2.5,
-          p.intervalDays || 2,
-          p.customCycleDays ? JSON.stringify(p.customCycleDays) : null,
-          p.confidence || "medium",
-          p.notesToFutureSelf || "",
-          p.aiSummary || "",
-          JSON.stringify(p.tutorialLinks || []),
-          JSON.stringify(p.customFields || {}),
-          JSON.stringify(p.solutions || []),
-          p.lastCode || "",
-          p.lastLanguage || "",
-          p.updatedAt || p.lastSolvedAt,
-        ]
-      );
-
-      const newId = insertRes.rows[0]?.id;
-      if (newId) {
-        const pLogs = localData.solveLogs.filter((l) => l.problemId === p.id);
-        for (const log of pLogs) {
-          await pool.query(
-            `INSERT INTO solve_logs (problem_id, solved_at, days_since_previous, confidence, language, code_snippet, note, source)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, 'manual')`,
-            [
-              newId,
-              log.solvedAt,
-              log.daysSincePrevious,
-              log.confidence || "medium",
-              log.language || "",
-              log.codeSnippet || "",
-              log.note || "",
-            ]
-          );
-        }
-      }
-    }
-  } catch {
-    // Non-fatal on Vercel read-only / no local file
-  }
-}
-
-async function getReadyPool(): Promise<Pool | null> {
+export async function getCycleConfig(userEmail: string): Promise<CycleConfig> {
+  const owner = normalizeUserEmail(userEmail);
   const pool = await getReadyPgPool();
-  if (!pool) return null;
-  await maybeSeedPostgresFromLocal(pool);
-  return pool;
-}
-
-export async function getCycleConfig(): Promise<CycleConfig> {
-  const pool = await getReadyPool();
   if (pool) {
-    const res = await pool.query(`SELECT value FROM app_settings WHERE key = 'cycle_config'`);
+    const res = await pool.query(
+      `SELECT value FROM user_settings WHERE user_email = $1 AND key = 'cycle_config'`,
+      [owner]
+    );
     if (res.rows.length > 0) {
       return sanitizeCycleConfig(res.rows[0].value as Partial<CycleConfig>);
     }
     return { ...DEFAULT_CYCLE_CONFIG };
   }
-  const store = await readLocalStore();
-  return sanitizeCycleConfig(store.cycleConfig);
+  const store = getMemoryStore();
+  return sanitizeCycleConfig(store.cycleConfigByUser[owner]);
 }
 
-export async function saveCycleConfig(input: Partial<CycleConfig>): Promise<CycleConfig> {
+export async function saveCycleConfig(
+  userEmail: string,
+  input: Partial<CycleConfig>
+): Promise<CycleConfig> {
+  const owner = normalizeUserEmail(userEmail);
   const sanitized = sanitizeCycleConfig(input);
-  const pool = await getReadyPool();
+  const pool = await getReadyPgPool();
   if (pool) {
     await pool.query(
-      `INSERT INTO app_settings (key, value, updated_at)
-       VALUES ('cycle_config', $1::jsonb, NOW())
-       ON CONFLICT (key) DO UPDATE SET value = $1::jsonb, updated_at = NOW()`,
-      [JSON.stringify(sanitized)]
+      `INSERT INTO user_settings (user_email, key, value, updated_at)
+       VALUES ($1, 'cycle_config', $2::jsonb, NOW())
+       ON CONFLICT (user_email, key) DO UPDATE SET value = $2::jsonb, updated_at = NOW()`,
+      [owner, JSON.stringify(sanitized)]
     );
     return sanitized;
   }
-  const store = await readLocalStore();
-  store.cycleConfig = sanitized;
-  await writeLocalStore(store);
+  const store = getMemoryStore();
+  store.cycleConfigByUser[owner] = sanitized;
   return sanitized;
 }
 
-export async function getHealthStatus(): Promise<{
+export async function getHealthStatus(userEmail?: string | null): Promise<{
   ok: boolean;
-  storageMode: "postgres" | "local-storage";
+  storageMode: "postgres" | "memory";
   dueToday: number;
   totalProblems: number;
   error?: string;
 }> {
   const hasDbUrl = Boolean(getDatabaseUrl());
   try {
-    const { summary } = await listProblemsWithSummary();
+    if (userEmail && userEmail.trim()) {
+      const { summary } = await listProblemsWithSummary(userEmail);
+      return {
+        ok: true,
+        storageMode: hasDbUrl ? "postgres" : "memory",
+        dueToday: summary.dueToday,
+        totalProblems: summary.totalProblems,
+      };
+    }
+
+    const pool = await getReadyPgPool();
+    if (pool) {
+      await pool.query(`SELECT 1`);
+    }
     return {
       ok: true,
-      storageMode: hasDbUrl ? "postgres" : "local-storage",
-      dueToday: summary.dueToday,
-      totalProblems: summary.totalProblems,
+      storageMode: hasDbUrl ? "postgres" : "memory",
+      dueToday: 0,
+      totalProblems: 0,
     };
   } catch (err) {
     return {
       ok: false,
-      storageMode: hasDbUrl ? "postgres" : "local-storage",
+      storageMode: hasDbUrl ? "postgres" : "memory",
       dueToday: 0,
       totalProblems: 0,
       error: err instanceof Error ? err.message : "Database connection failed",
@@ -479,17 +391,19 @@ export async function getHealthStatus(): Promise<{
   }
 }
 
-export async function listProblemsWithSummary(): Promise<{
+export async function listProblemsWithSummary(userEmail: string): Promise<{
   problems: ProblemRecord[];
   summary: DashboardSummary;
 }> {
+  const owner = normalizeUserEmail(userEmail);
   const now = new Date();
-  const cycleConfig = await getCycleConfig();
-  const pool = await getReadyPool();
+  const cycleConfig = await getCycleConfig(owner);
+  const pool = await getReadyPgPool();
 
   if (pool) {
     const res = await pool.query(
-      `SELECT * FROM problems ORDER BY next_review_at ASC, last_solved_at DESC`
+      `SELECT * FROM problems WHERE user_email = $1 ORDER BY next_review_at ASC, last_solved_at DESC`,
+      [owner]
     );
     const problems = res.rows.map((r) => mapPgProblemRow(r));
     const dueToday = problems.filter((p) => isDueForReview(p.nextReviewAt, now)).length;
@@ -508,10 +422,11 @@ export async function listProblemsWithSummary(): Promise<{
     };
   }
 
-  const store = await readLocalStore();
-  const problems = [...store.problems].sort(
-    (a, b) => new Date(a.nextReviewAt).getTime() - new Date(b.nextReviewAt).getTime()
-  );
+  const store = getMemoryStore();
+  const problems = store.problems
+    .filter((p) => p.userEmail === owner)
+    .map(stripProblemOwner)
+    .sort((a, b) => new Date(a.nextReviewAt).getTime() - new Date(b.nextReviewAt).getTime());
   const dueToday = problems.filter((p) => isDueForReview(p.nextReviewAt, now)).length;
   const totalRevisions = problems.reduce((acc, p) => acc + p.revisionCount, 0);
   const masteredCount = problems.filter((p) => p.intervalDays >= 14).length;
@@ -528,13 +443,17 @@ export async function listProblemsWithSummary(): Promise<{
   };
 }
 
-export async function recordSubmission(payload: SubmissionPayload): Promise<{
+export async function recordSubmission(
+  userEmail: string,
+  payload: SubmissionPayload
+): Promise<{
   problem: ProblemRecord;
   isFirstSolve: boolean;
   revisionIncremented: boolean;
   message: string;
   recommendedCycleDays: number[];
 }> {
+  const owner = normalizeUserEmail(userEmail);
   const now = new Date();
   const slug = normalizeSlug(payload.slug || payload.url, payload.title);
   const url = normalizeUrl(payload.url || "", slug);
@@ -552,16 +471,17 @@ export async function recordSubmission(payload: SubmissionPayload): Promise<{
     runtime: payload.runtime,
   });
 
-  const cycleConfig = await getCycleConfig();
-  const pool = await getReadyPool();
+  const cycleConfig = await getCycleConfig(owner);
+  const pool = await getReadyPgPool();
 
   if (pool) {
     const client: PoolClient = await pool.connect();
     try {
       await client.query("BEGIN");
-      const existingRes = await client.query(`SELECT * FROM problems WHERE slug = $1 FOR UPDATE`, [
-        slug,
-      ]);
+      const existingRes = await client.query(
+        `SELECT * FROM problems WHERE user_email = $1 AND slug = $2 FOR UPDATE`,
+        [owner, slug]
+      );
 
       if (existingRes.rows.length === 0) {
         const analysis = analyzeFirstSolve(
@@ -585,19 +505,20 @@ export async function recordSubmission(payload: SubmissionPayload): Promise<{
 
         const insertRes = await client.query(
           `INSERT INTO problems (
-            slug, leetcode_number, title, url, difficulty, topics, description,
+            user_email, slug, leetcode_number, title, url, difficulty, topics, description,
             revision_count, first_solved_at, last_solved_at, next_review_at,
             cycle_step, ease_factor, interval_days, custom_cycle_days, confidence,
             notes_to_future_self, ai_summary, tutorial_links, custom_fields,
             solutions, last_code, last_language, updated_at
           ) VALUES (
-            $1, $2, $3, $4, $5, $6::jsonb, $7,
-            1, $8, $8, $9,
-            $10, $11, $12, $13::jsonb, $14,
-            $15, $16, $17::jsonb, $18::jsonb,
-            $19::jsonb, $20, $21, $8
+            $1, $2, $3, $4, $5, $6, $7::jsonb, $8,
+            1, $9, $9, $10,
+            $11, $12, $13, $14::jsonb, $15,
+            $16, $17, $18::jsonb, $19::jsonb,
+            $20::jsonb, $21, $22, $9
           ) RETURNING *`,
           [
+            owner,
             slug,
             payload.leetcodeNumber ?? null,
             payload.title.trim(),
@@ -623,9 +544,10 @@ export async function recordSubmission(payload: SubmissionPayload): Promise<{
         );
         const problem = mapPgProblemRow(insertRes.rows[0]);
         await client.query(
-          `INSERT INTO solve_logs (problem_id, solved_at, days_since_previous, confidence, language, code_snippet, note, source)
-           VALUES ($1, $2, NULL, $3, $4, $5, $6, 'manual')`,
+          `INSERT INTO solve_logs (user_email, problem_id, solved_at, days_since_previous, confidence, language, code_snippet, note, source)
+           VALUES ($1, $2, $3, NULL, $4, $5, $6, $7, 'manual')`,
           [
+            owner,
             problem.id,
             now.toISOString(),
             confidence,
@@ -675,23 +597,24 @@ export async function recordSubmission(payload: SubmissionPayload): Promise<{
       if (!dueNow) {
         const updateRes = await client.query(
           `UPDATE problems SET
-            title = $2,
-            leetcode_number = COALESCE($3, leetcode_number),
-            url = $4,
-            topics = $5::jsonb,
-            description = CASE WHEN $6 <> '' THEN $6 ELSE description END,
-            notes_to_future_self = CASE WHEN $7 <> '' THEN $7 ELSE notes_to_future_self END,
-            ai_summary = CASE WHEN $8 <> '' THEN $8 ELSE ai_summary END,
-            tutorial_links = $9::jsonb,
-            custom_fields = $10::jsonb,
-            solutions = $11::jsonb,
-            last_code = $12,
-            last_language = $13,
-            updated_at = $14
-          WHERE id = $1
+            title = $3,
+            leetcode_number = COALESCE($4, leetcode_number),
+            url = $5,
+            topics = $6::jsonb,
+            description = CASE WHEN $7 <> '' THEN $7 ELSE description END,
+            notes_to_future_self = CASE WHEN $8 <> '' THEN $8 ELSE notes_to_future_self END,
+            ai_summary = CASE WHEN $9 <> '' THEN $9 ELSE ai_summary END,
+            tutorial_links = $10::jsonb,
+            custom_fields = $11::jsonb,
+            solutions = $12::jsonb,
+            last_code = $13,
+            last_language = $14,
+            updated_at = $15
+          WHERE id = $1 AND user_email = $2
           RETURNING *`,
           [
             existing.id,
+            owner,
             payload.title.trim() || existing.title,
             payload.leetcodeNumber ?? null,
             url || existing.url,
@@ -711,12 +634,12 @@ export async function recordSubmission(payload: SubmissionPayload): Promise<{
         if (codeReplaced && (cleanedCode || payload.language)) {
           await client.query(
             `UPDATE solve_logs SET
-              code_snippet = CASE WHEN $2 <> '' THEN $2 ELSE code_snippet END,
-              language = CASE WHEN $3 <> '' THEN $3 ELSE language END
+              code_snippet = CASE WHEN $3 <> '' THEN $3 ELSE code_snippet END,
+              language = CASE WHEN $4 <> '' THEN $4 ELSE language END
              WHERE id = (
-               SELECT id FROM solve_logs WHERE problem_id = $1 ORDER BY solved_at DESC LIMIT 1
+               SELECT id FROM solve_logs WHERE problem_id = $1 AND user_email = $2 ORDER BY solved_at DESC LIMIT 1
              )`,
-            [existing.id, cleanedCode, payload.language || ""]
+            [existing.id, owner, cleanedCode, payload.language || ""]
           );
         }
 
@@ -761,31 +684,32 @@ export async function recordSubmission(payload: SubmissionPayload): Promise<{
 
       const updateRes = await client.query(
         `UPDATE problems SET
-          title = $2,
-          leetcode_number = COALESCE($3, leetcode_number),
-          url = $4,
-          topics = $5::jsonb,
-          description = CASE WHEN $6 <> '' THEN $6 ELSE description END,
-          revision_count = $7,
-          last_solved_at = $8,
-          next_review_at = $9,
-          cycle_step = $10,
-          ease_factor = $11,
-          interval_days = $12,
-          custom_cycle_days = $13::jsonb,
-          confidence = $14,
-          notes_to_future_self = CASE WHEN $15 <> '' THEN $15 ELSE notes_to_future_self END,
-          ai_summary = CASE WHEN $16 <> '' THEN $16 ELSE ai_summary END,
-          tutorial_links = $17::jsonb,
-          custom_fields = $18::jsonb,
-          solutions = $19::jsonb,
-          last_code = $20,
-          last_language = $21,
-          updated_at = $8
-        WHERE id = $1
+          title = $3,
+          leetcode_number = COALESCE($4, leetcode_number),
+          url = $5,
+          topics = $6::jsonb,
+          description = CASE WHEN $7 <> '' THEN $7 ELSE description END,
+          revision_count = $8,
+          last_solved_at = $9,
+          next_review_at = $10,
+          cycle_step = $11,
+          ease_factor = $12,
+          interval_days = $13,
+          custom_cycle_days = $14::jsonb,
+          confidence = $15,
+          notes_to_future_self = CASE WHEN $16 <> '' THEN $16 ELSE notes_to_future_self END,
+          ai_summary = CASE WHEN $17 <> '' THEN $17 ELSE ai_summary END,
+          tutorial_links = $18::jsonb,
+          custom_fields = $19::jsonb,
+          solutions = $20::jsonb,
+          last_code = $21,
+          last_language = $22,
+          updated_at = $9
+        WHERE id = $1 AND user_email = $2
         RETURNING *`,
         [
           existing.id,
+          owner,
           payload.title.trim() || existing.title,
           payload.leetcodeNumber ?? null,
           url || existing.url,
@@ -810,9 +734,10 @@ export async function recordSubmission(payload: SubmissionPayload): Promise<{
       );
 
       await client.query(
-        `INSERT INTO solve_logs (problem_id, solved_at, days_since_previous, confidence, language, code_snippet, note, source)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, 'manual')`,
+        `INSERT INTO solve_logs (user_email, problem_id, solved_at, days_since_previous, confidence, language, code_snippet, note, source)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'manual')`,
         [
+          owner,
           existing.id,
           now.toISOString(),
           schedule.daysSincePrevious,
@@ -839,9 +764,11 @@ export async function recordSubmission(payload: SubmissionPayload): Promise<{
     }
   }
 
-  // Local JSON fallback
-  const store = await readLocalStore();
-  const existingIndex = store.problems.findIndex((p) => p.slug === slug);
+  // Memory fallback (no DATABASE_URL)
+  const store = getMemoryStore();
+  const existingIndex = store.problems.findIndex(
+    (p) => p.userEmail === owner && p.slug === slug
+  );
 
   if (existingIndex === -1) {
     const analysis = analyzeFirstSolve(
@@ -862,8 +789,9 @@ export async function recordSubmission(payload: SubmissionPayload): Promise<{
       memoryPercentile: payload.memoryPercentile,
       timestamp: now.toISOString(),
     });
-    const newProblem: ProblemRecord = {
+    const newProblem: ScopedProblemRecord = {
       id: store.nextProblemId++,
+      userEmail: owner,
       slug,
       leetcodeNumber: payload.leetcodeNumber ?? null,
       title: payload.title.trim(),
@@ -892,6 +820,7 @@ export async function recordSubmission(payload: SubmissionPayload): Promise<{
     store.problems.push(newProblem);
     store.solveLogs.push({
       id: store.nextLogId++,
+      userEmail: owner,
       problemId: newProblem.id,
       solvedAt: now.toISOString(),
       daysSincePrevious: null,
@@ -901,9 +830,8 @@ export async function recordSubmission(payload: SubmissionPayload): Promise<{
       note: payload.note || "First solve logged",
       source: "manual",
     });
-    await writeLocalStore(store);
     return {
-      problem: newProblem,
+      problem: stripProblemOwner(newProblem),
       isFirstSolve: true,
       revisionIncremented: false,
       message: analysis.summaryMessage,
@@ -940,7 +868,7 @@ export async function recordSubmission(payload: SubmissionPayload): Promise<{
   const bestOverall = pickBestSolution(mergedSolutions);
 
   if (!dueNow) {
-    const updatedWithoutRevision: ProblemRecord = {
+    const updatedWithoutRevision: ScopedProblemRecord = {
       ...existing,
       title: payload.title.trim() || existing.title,
       leetcodeNumber: payload.leetcodeNumber ?? existing.leetcodeNumber,
@@ -961,7 +889,7 @@ export async function recordSubmission(payload: SubmissionPayload): Promise<{
 
     if (codeReplaced && (cleanedCode || payload.language)) {
       for (let i = store.solveLogs.length - 1; i >= 0; i--) {
-        if (store.solveLogs[i].problemId === existing.id) {
+        if (store.solveLogs[i].problemId === existing.id && store.solveLogs[i].userEmail === owner) {
           store.solveLogs[i] = {
             ...store.solveLogs[i],
             codeSnippet: cleanedCode || store.solveLogs[i].codeSnippet,
@@ -972,8 +900,6 @@ export async function recordSubmission(payload: SubmissionPayload): Promise<{
       }
     }
 
-    await writeLocalStore(store);
-
     const nextReviewLabel = formatRelativeDays(updatedWithoutRevision.nextReviewAt, now);
     const scoreNote =
       !codeReplaced && keptBestScore !== null && incomingScore !== null
@@ -983,7 +909,7 @@ export async function recordSubmission(payload: SubmissionPayload): Promise<{
         : `Solution updated`;
 
     return {
-      problem: updatedWithoutRevision,
+      problem: stripProblemOwner(updatedWithoutRevision),
       isFirstSolve: false,
       revisionIncremented: false,
       message: `${updatedWithoutRevision.title}: ${scoreNote} · Next review ${nextReviewLabel}`,
@@ -1011,7 +937,7 @@ export async function recordSubmission(payload: SubmissionPayload): Promise<{
     now,
   });
 
-  const updated: ProblemRecord = {
+  const updated: ScopedProblemRecord = {
     ...existing,
     title: payload.title.trim() || existing.title,
     leetcodeNumber: payload.leetcodeNumber ?? existing.leetcodeNumber,
@@ -1039,6 +965,7 @@ export async function recordSubmission(payload: SubmissionPayload): Promise<{
   store.problems[existingIndex] = updated;
   store.solveLogs.push({
     id: store.nextLogId++,
+    userEmail: owner,
     problemId: updated.id,
     solvedAt: now.toISOString(),
     daysSincePrevious: schedule.daysSincePrevious,
@@ -1048,10 +975,9 @@ export async function recordSubmission(payload: SubmissionPayload): Promise<{
     note: payload.note || schedule.summaryMessage,
     source: "manual",
   });
-  await writeLocalStore(store);
 
   return {
-    problem: updated,
+    problem: stripProblemOwner(updated),
     isFirstSolve: false,
     revisionIncremented: true,
     message: schedule.summaryMessage,
@@ -1060,15 +986,20 @@ export async function recordSubmission(payload: SubmissionPayload): Promise<{
 }
 
 export async function updateProblemById(
+  userEmail: string,
   id: number,
   patch: ProblemPatchPayload
 ): Promise<{ problem: ProblemRecord | null; message?: string }> {
+  const owner = normalizeUserEmail(userEmail);
   const now = new Date();
-  const cycleConfig = await getCycleConfig();
-  const pool = await getReadyPool();
+  const cycleConfig = await getCycleConfig(owner);
+  const pool = await getReadyPgPool();
 
   if (pool) {
-    const existingRes = await pool.query(`SELECT * FROM problems WHERE id = $1`, [id]);
+    const existingRes = await pool.query(
+      `SELECT * FROM problems WHERE id = $1 AND user_email = $2`,
+      [id, owner]
+    );
     if (existingRes.rows.length === 0) return { problem: null };
     const existing = mapPgProblemRow(existingRes.rows[0]);
 
@@ -1114,9 +1045,10 @@ export async function updateProblemById(
       message = schedule.summaryMessage;
 
       await pool.query(
-        `INSERT INTO solve_logs (problem_id, solved_at, days_since_previous, confidence, language, code_snippet, note, source)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, 'manual')`,
+        `INSERT INTO solve_logs (user_email, problem_id, solved_at, days_since_previous, confidence, language, code_snippet, note, source)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'manual')`,
         [
+          owner,
           id,
           now.toISOString(),
           schedule.daysSincePrevious,
@@ -1152,32 +1084,33 @@ export async function updateProblemById(
 
     const res = await pool.query(
       `UPDATE problems SET
-        title = $2,
-        leetcode_number = $3,
-        url = $4,
-        difficulty = $5,
-        topics = $6::jsonb,
-        description = $7,
-        notes_to_future_self = $8,
-        ai_summary = $9,
-        tutorial_links = $10::jsonb,
-        custom_fields = $11::jsonb,
-        revision_count = $12,
-        last_solved_at = $13,
-        next_review_at = $14,
-        cycle_step = $15,
-        ease_factor = $16,
-        interval_days = $17,
-        custom_cycle_days = $18::jsonb,
-        confidence = $19,
-        solutions = $20::jsonb,
-        last_code = $21,
-        last_language = $22,
-        updated_at = $23
-      WHERE id = $1
+        title = $3,
+        leetcode_number = $4,
+        url = $5,
+        difficulty = $6,
+        topics = $7::jsonb,
+        description = $8,
+        notes_to_future_self = $9,
+        ai_summary = $10,
+        tutorial_links = $11::jsonb,
+        custom_fields = $12::jsonb,
+        revision_count = $13,
+        last_solved_at = $14,
+        next_review_at = $15,
+        cycle_step = $16,
+        ease_factor = $17,
+        interval_days = $18,
+        custom_cycle_days = $19::jsonb,
+        confidence = $20,
+        solutions = $21::jsonb,
+        last_code = $22,
+        last_language = $23,
+        updated_at = $24
+      WHERE id = $1 AND user_email = $2
       RETURNING *`,
       [
         id,
+        owner,
         patch.title ?? existing.title,
         patch.leetcodeNumber !== undefined ? patch.leetcodeNumber : existing.leetcodeNumber,
         patch.url ?? existing.url,
@@ -1206,8 +1139,8 @@ export async function updateProblemById(
     return { problem: mapPgProblemRow(res.rows[0]), message };
   }
 
-  const store = await readLocalStore();
-  const idx = store.problems.findIndex((p) => p.id === id);
+  const store = getMemoryStore();
+  const idx = store.problems.findIndex((p) => p.id === id && p.userEmail === owner);
   if (idx === -1) return { problem: null };
   const existing = store.problems[idx];
 
@@ -1254,6 +1187,7 @@ export async function updateProblemById(
 
     store.solveLogs.push({
       id: store.nextLogId++,
+      userEmail: owner,
       problemId: id,
       solvedAt: now.toISOString(),
       daysSincePrevious: schedule.daysSincePrevious,
@@ -1277,7 +1211,7 @@ export async function updateProblemById(
     message = `Difficulty updated to ${targetDifficulty}. Schedule adjusted to +${intervalDays}d.`;
   }
 
-  const updated: ProblemRecord = {
+  const updated: ScopedProblemRecord = {
     ...existing,
     title: patch.title ?? existing.title,
     leetcodeNumber:
@@ -1313,50 +1247,73 @@ export async function updateProblemById(
   };
 
   store.problems[idx] = updated;
-  await writeLocalStore(store);
-  return { problem: updated, message };
+  return { problem: stripProblemOwner(updated), message };
 }
 
-export async function getProblemLogs(problemId: number): Promise<SolveLog[]> {
-  const pool = await getReadyPool();
+export async function getProblemLogs(userEmail: string, problemId: number): Promise<SolveLog[]> {
+  const owner = normalizeUserEmail(userEmail);
+  const pool = await getReadyPgPool();
   if (pool) {
     const res = await pool.query(
-      `SELECT * FROM solve_logs WHERE problem_id = $1 ORDER BY solved_at DESC`,
-      [problemId]
+      `SELECT * FROM solve_logs WHERE problem_id = $1 AND user_email = $2 ORDER BY solved_at DESC`,
+      [problemId, owner]
     );
     return res.rows.map((r) => mapPgLogRow(r));
   }
-  const store = await readLocalStore();
+  const store = getMemoryStore();
   return store.solveLogs
-    .filter((l) => l.problemId === problemId)
+    .filter((l) => l.problemId === problemId && l.userEmail === owner)
+    .map(stripLogOwner)
     .sort((a, b) => new Date(b.solvedAt).getTime() - new Date(a.solvedAt).getTime());
 }
 
-export async function listAllSolveLogs(): Promise<SolveLog[]> {
-  const pool = await getReadyPool();
+export async function listAllSolveLogs(userEmail: string): Promise<SolveLog[]> {
+  const owner = normalizeUserEmail(userEmail);
+  const pool = await getReadyPgPool();
   if (pool) {
-    const res = await pool.query(`SELECT * FROM solve_logs ORDER BY solved_at DESC`);
+    const res = await pool.query(
+      `SELECT * FROM solve_logs WHERE user_email = $1 ORDER BY solved_at DESC`,
+      [owner]
+    );
     return res.rows.map((r) => mapPgLogRow(r));
   }
-  const store = await readLocalStore();
-  return [...store.solveLogs].sort(
-    (a, b) => new Date(b.solvedAt).getTime() - new Date(a.solvedAt).getTime()
-  );
+  const store = getMemoryStore();
+  return store.solveLogs
+    .filter((l) => l.userEmail === owner)
+    .map(stripLogOwner)
+    .sort((a, b) => new Date(b.solvedAt).getTime() - new Date(a.solvedAt).getTime());
 }
 
-export async function deleteProblemById(id: number): Promise<boolean> {
-  const pool = await getReadyPool();
+export async function deleteProblemById(userEmail: string, id: number): Promise<boolean> {
+  const owner = normalizeUserEmail(userEmail);
+  const pool = await getReadyPgPool();
   if (pool) {
-    const res = await pool.query(`DELETE FROM problems WHERE id = $1`, [id]);
+    const res = await pool.query(`DELETE FROM problems WHERE id = $1 AND user_email = $2`, [
+      id,
+      owner,
+    ]);
     return (res.rowCount ?? 0) > 0;
   }
-  const store = await readLocalStore();
+  const store = getMemoryStore();
   const prevLen = store.problems.length;
-  store.problems = store.problems.filter((p) => p.id !== id);
-  store.solveLogs = store.solveLogs.filter((l) => l.problemId !== id);
-  if (store.problems.length !== prevLen) {
-    await writeLocalStore(store);
-    return true;
+  store.problems = store.problems.filter((p) => !(p.id === id && p.userEmail === owner));
+  store.solveLogs = store.solveLogs.filter(
+    (l) => !(l.problemId === id && l.userEmail === owner)
+  );
+  return store.problems.length !== prevLen;
+}
+
+export async function deleteUserData(userEmail: string): Promise<void> {
+  const owner = normalizeUserEmail(userEmail);
+  const pool = await getReadyPgPool();
+  if (pool) {
+    await pool.query(`DELETE FROM solve_logs WHERE user_email = $1`, [owner]);
+    await pool.query(`DELETE FROM problems WHERE user_email = $1`, [owner]);
+    await pool.query(`DELETE FROM user_settings WHERE user_email = $1`, [owner]);
+    return;
   }
-  return false;
+  const store = getMemoryStore();
+  store.problems = store.problems.filter((p) => p.userEmail !== owner);
+  store.solveLogs = store.solveLogs.filter((l) => l.userEmail !== owner);
+  delete store.cycleConfigByUser[owner];
 }

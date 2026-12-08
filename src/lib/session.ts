@@ -1,6 +1,4 @@
 import crypto from "crypto";
-import fs from "fs/promises";
-import path from "path";
 import { cookies } from "next/headers";
 import { getReadyPgPool } from "./db";
 
@@ -17,14 +15,12 @@ export interface SessionUser {
   role: "owner" | "member";
 }
 
-const USERS_FILE = path.join(process.cwd(), "data", "leetreviser-users.json");
 const SESSION_COOKIE = "leetreviser_session";
-const DEFAULT_OWNER: AllowedUser = {
-  email: "admin@leetreviser.app",
-  passcode: "leet123",
-  name: "Owner",
-  role: "owner",
-};
+
+declare global {
+  // eslint-disable-next-line no-var
+  var __leetreviserMemoryUsers: AllowedUser[] | undefined;
+}
 
 function getSessionSecret(): string {
   return process.env.LEETREVISER_SECRET || "leetreviser-local-session-secret-key";
@@ -48,19 +44,6 @@ function parseEnvUsers(): AllowedUser[] | null {
   return users.length > 0 ? users : null;
 }
 
-async function readLocalUsersFile(): Promise<AllowedUser[] | null> {
-  try {
-    const raw = await fs.readFile(USERS_FILE, "utf8");
-    const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed) && parsed.length > 0) {
-      return parsed as AllowedUser[];
-    }
-  } catch {
-    // Not found
-  }
-  return null;
-}
-
 export async function getAllowedUsers(): Promise<AllowedUser[]> {
   const envUsers = parseEnvUsers();
   if (envUsers) return envUsers;
@@ -70,34 +53,15 @@ export async function getAllowedUsers(): Promise<AllowedUser[]> {
     const res = await pool.query(
       `SELECT email, passcode, name, role FROM allowed_users ORDER BY created_at ASC`
     );
-    if (res.rows.length > 0) {
-      return res.rows.map((r) => ({
-        email: String(r.email).toLowerCase(),
-        passcode: String(r.passcode),
-        name: String(r.name),
-        role: r.role === "owner" ? "owner" : "member",
-      }));
-    }
-
-    // Seed Neon allowed_users from local file if present, otherwise DEFAULT_OWNER
-    const seedList = (await readLocalUsersFile()) ?? [DEFAULT_OWNER];
-    for (const u of seedList) {
-      await pool.query(
-        `INSERT INTO allowed_users (email, passcode, name, role)
-         VALUES ($1, $2, $3, $4)
-         ON CONFLICT (email) DO NOTHING`,
-        [u.email.toLowerCase(), u.passcode, u.name, u.role]
-      );
-    }
-    return seedList;
+    return res.rows.map((r) => ({
+      email: String(r.email).toLowerCase(),
+      passcode: String(r.passcode),
+      name: String(r.name),
+      role: r.role === "owner" ? "owner" : "member",
+    }));
   }
 
-  const localUsers = await readLocalUsersFile();
-  if (localUsers) return localUsers;
-
-  await fs.mkdir(path.dirname(USERS_FILE), { recursive: true });
-  await fs.writeFile(USERS_FILE, JSON.stringify([DEFAULT_OWNER], null, 2), "utf8");
-  return [DEFAULT_OWNER];
+  return globalThis.__leetreviserMemoryUsers || [];
 }
 
 export async function saveAllowedUsers(users: AllowedUser[]): Promise<AllowedUser[]> {
@@ -124,8 +88,7 @@ export async function saveAllowedUsers(users: AllowedUser[]): Promise<AllowedUse
     return users;
   }
 
-  await fs.mkdir(path.dirname(USERS_FILE), { recursive: true });
-  await fs.writeFile(USERS_FILE, JSON.stringify(users, null, 2), "utf8");
+  globalThis.__leetreviserMemoryUsers = users;
   return users;
 }
 

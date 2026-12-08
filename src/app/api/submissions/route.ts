@@ -55,7 +55,7 @@ export async function POST(req: NextRequest) {
       source: "manual",
     };
 
-    const result = await recordSubmission(payload);
+    const result = await recordSubmission(user.email, payload);
     return NextResponse.json(result, { status: result.isFirstSolve ? 201 : 200 });
   } catch (error) {
     return NextResponse.json(

@@ -12,7 +12,6 @@
   let lastSyncedKey = "";
   let lastSyncedAt = 0;
   let lastSubmitClickAt = 0;
-  let isEnabled = true;
 
   function hasValidRuntime() {
     try {
@@ -32,40 +31,9 @@
     document.removeEventListener("keydown", onDocumentKeydown, true);
     window.removeEventListener("message", onWindowMessage);
     observer.disconnect();
-    try {
-      if (typeof chrome !== "undefined" && chrome?.storage?.onChanged) {
-        chrome.storage.onChanged.removeListener(onStorageChanged);
-      }
-    } catch {
-      // Context already invalidated
-    }
   }
 
   window.__leetReviserCleanup = safeCleanup;
-
-  function onStorageChanged(changes, area) {
-    if (!hasValidRuntime()) {
-      safeCleanup();
-      return;
-    }
-    if (area === "local" && changes.isEnabled) {
-      isEnabled = changes.isEnabled.newValue !== false;
-    }
-  }
-
-  try {
-    if (hasValidRuntime() && chrome?.storage?.local) {
-      chrome.storage.local.get({ isEnabled: true }, (data) => {
-        if (hasValidRuntime()) {
-          isEnabled = data?.isEnabled !== false;
-        }
-      });
-      chrome.storage.onChanged.addListener(onStorageChanged);
-    }
-  } catch {
-    safeCleanup();
-    return;
-  }
 
   function getSlugFromPath() {
     const match = window.location.pathname.match(/\/problems\/([a-z0-9-]+)/i);
@@ -262,7 +230,6 @@
       safeCleanup();
       return;
     }
-    if (!isEnabled) return;
 
     const slug = slugOverride || getSlugFromPath();
     if (!slug) return;
@@ -321,7 +288,7 @@
           return;
         }
         if (response?.ok) {
-          const serverUrl = response.result?.serverUrl || "http://localhost:3001";
+          const serverUrl = response.result?.serverUrl || "https://leetreviser.vercel.app";
           const savedProblem = response.result?.problem;
           const problemSlug = savedProblem?.slug;
           const problemTitle = savedProblem?.title || payload.title || "Question";
@@ -423,7 +390,6 @@
       safeCleanup();
       return;
     }
-    if (!isEnabled) return;
     if (Date.now() - lastSubmitClickAt > 90000) return;
 
     const resultEl =

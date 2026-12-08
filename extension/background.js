@@ -1,9 +1,11 @@
 const PREDEFINED_SERVERS = [
-  "http://localhost:3001",
   "http://localhost:3000",
-  "http://127.0.0.1:3001",
+  "http://localhost:3001",
   "http://127.0.0.1:3000",
+  "http://127.0.0.1:3001",
 ];
+
+let isEnabled = true;
 
 async function detectLiveServer() {
   for (const baseUrl of PREDEFINED_SERVERS) {
@@ -27,12 +29,11 @@ async function detectLiveServer() {
 }
 
 async function getServerStatus() {
-  const { isEnabled } = await chrome.storage.local.get({ isEnabled: true });
   const live = await detectLiveServer();
   if (!live) {
     await chrome.action.setBadgeText({ text: "" });
     return {
-      isEnabled: isEnabled !== false,
+      isEnabled,
       serverOnline: false,
       authenticated: false,
       serverUrl: PREDEFINED_SERVERS[0],
@@ -45,7 +46,7 @@ async function getServerStatus() {
   if (!live.authenticated) {
     await chrome.action.setBadgeText({ text: "" });
     return {
-      isEnabled: isEnabled !== false,
+      isEnabled,
       serverOnline: true,
       authenticated: false,
       serverUrl: live.baseUrl,
@@ -59,7 +60,7 @@ async function getServerStatus() {
     const res = await fetch(`${live.baseUrl}/api/problems`, { credentials: "include" });
     if (res.status === 401) {
       return {
-        isEnabled: isEnabled !== false,
+        isEnabled,
         serverOnline: true,
         authenticated: false,
         serverUrl: live.baseUrl,
@@ -75,14 +76,14 @@ async function getServerStatus() {
     const dueToday = Number(summary.dueToday || 0);
 
     await chrome.action.setBadgeBackgroundColor({
-      color: isEnabled !== false ? "#FFA116" : "#52525B",
+      color: isEnabled ? "#FFA116" : "#52525B",
     });
     await chrome.action.setBadgeText({
       text: totalProblems > 0 ? String(totalProblems) : "",
     });
 
     return {
-      isEnabled: isEnabled !== false,
+      isEnabled,
       serverOnline: true,
       authenticated: true,
       serverUrl: live.baseUrl,
@@ -92,7 +93,7 @@ async function getServerStatus() {
     };
   } catch {
     return {
-      isEnabled: isEnabled !== false,
+      isEnabled,
       serverOnline: false,
       authenticated: false,
       serverUrl: live.baseUrl,
@@ -104,8 +105,7 @@ async function getServerStatus() {
 }
 
 async function postSubmission(payload) {
-  const { isEnabled } = await chrome.storage.local.get({ isEnabled: true });
-  if (isEnabled === false) {
+  if (!isEnabled) {
     throw new Error("Extension tracking is OFF");
   }
 
@@ -190,9 +190,10 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   }
 
   if (message?.type === "SET_ENABLED") {
-    chrome.storage.local.set({ isEnabled: Boolean(message.enabled) }, () => {
-      getServerStatus().then((status) => sendResponse({ ok: true, ...status }));
-    });
+    isEnabled = Boolean(message.enabled);
+    getServerStatus()
+      .then((status) => sendResponse({ ok: true, ...status }))
+      .catch((error) => sendResponse({ ok: false, error: error.message }));
     return true;
   }
 });

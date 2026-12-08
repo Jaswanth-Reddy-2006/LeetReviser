@@ -26,12 +26,14 @@
 - **Clean Topic-Filtered PDF Export (`/export` & `/api/export/pdf`)**
   - Filter by one or multiple topics and difficulty (`Easy`, `Medium`, `Hard`, or `All`), or export an individual problem PDF containing problem metadata, notes, and best-scored solutions per language.
 - **MV3 Chrome Extension (`extension/`)**
-  - Automatically detects accepted LeetCode submissions via `page-hook.js` / `content.js` and syncs them directly to your signed-in LeetReviser instance.
+  - Stateless, zero-storage extension (`no chrome.storage`) that detects accepted LeetCode submissions via `page-hook.js` / `content.js` and syncs them directly to your signed-in LeetReviser account.
   - Downloadable directly from Settings (`/api/extension/download`), dynamically injecting your live deployment origin into `manifest.json` and `background.js`.
-- **Production Security & Serverless Persistence**
+- **Per-User Workspace Isolation & Super Admin Controls**
+  - Each user (`problems`, `solve_logs`, and `user_settings`) is strictly isolated by `user_email`, giving every account completely separate problems, schedules, logs, and custom cycle intervals.
+  - Only the **Super Admin** (`owner` role) can list, create, or remove workspace users (`/api/users`). Member accounts cannot view or manage users.
   - Invite-only access (`POST /api/auth/login`) with constant-time passcode comparison (`crypto.timingSafeEqual`), HMAC-SHA256 `HttpOnly` session cookies (`src/lib/session.ts`), and **login-only brute-force rate limiting** (5 failed attempts per 15-minute window per IP + email).
   - Security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`) configured in `next.config.ts`.
-  - Serverless-safe **Neon PostgreSQL** pooling via `pg` with automated schema initialization (`src/lib/db.ts`), plus automatic local-to-Neon migration fallback when transitioning from local JSON storage.
+  - Serverless-safe **Neon PostgreSQL** pooling via `pg` with automated schema initialization (`src/lib/db.ts`).
 
 ---
 
@@ -77,19 +79,19 @@ DSA-Tracker/
 │   │       └── users/route.ts
 │   ├── components/
 │   │   ├── DifficultyBadge.tsx
-│   │   ├── LandingView.tsx       # Invite-only sign-in & workspace preview
+│   │   ├── LandingView.tsx       # Invite-only sign-in view
 │   │   ├── Logo.tsx
 │   │   └── Navbar.tsx
 │   └── lib/
 │       ├── db.ts                 # Neon PostgreSQL connection pool & schema bootstrap
 │       ├── pdf.ts                # pdf-lib generator for problem/topic notes & code
-│       ├── repository.ts         # Data access, best-score tracking & migration
+│       ├── repository.ts         # Per-user data access & best-score tracking
 │       ├── session.ts            # HMAC cookie signing & invite-only user store
 │       ├── spaced-repetition.ts  # Cycle intervals & due-date math
 │       ├── types.ts              # Shared TypeScript interfaces
 │       └── zip.ts                # In-memory ZIP packager for extension download
 ├── .env.example                  # Environment variable template
-├── .gitignore                    # Excludes .env*, node_modules, .next, data/
+├── .gitignore                    # Excludes .env*, node_modules, .next
 ├── next.config.ts                # Security headers & API CORS configuration
 ├── package.json
 └── tsconfig.json
@@ -120,7 +122,7 @@ cp .env.example .env.local
 | `LEETREVISER_USERS` | Optional | Comma-separated initial users (`email:passcode:Role`), overrides DB seeding if set |
 | `NEXT_PUBLIC_CHROME_STORE_URL` | Optional | Chrome Web Store URL for one-click install if published |
 
-> **Note:** Never commit `.env.local` or local `data/` files. Both are ignored by `.gitignore`.
+> **Note:** Never commit `.env.local` to source control. It is ignored by `.gitignore`.
 
 ### 3. Run Locally
 

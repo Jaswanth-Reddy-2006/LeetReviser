@@ -87,11 +87,12 @@ export default function SettingsPage() {
       return;
     }
     const meData = await meRes.json();
-    setIsOwner(meData?.user?.role === "owner");
+    const owner = meData?.user?.role === "owner";
+    setIsOwner(owner);
 
     const [cyclesRes, usersRes] = await Promise.all([
       fetch("/api/cycles", { cache: "no-store" }),
-      fetch("/api/users", { cache: "no-store" }),
+      owner ? fetch("/api/users", { cache: "no-store" }) : Promise.resolve(null),
     ]);
 
     if (cyclesRes.ok) {
@@ -100,9 +101,11 @@ export default function SettingsPage() {
         setCycles(sanitizeCycleConfig(data.cycleConfig));
       }
     }
-    if (usersRes.ok) {
+    if (usersRes && usersRes.ok) {
       const uData = await usersRes.json();
       if (Array.isArray(uData.users)) setUsers(uData.users);
+    } else if (!owner) {
+      setUsers([]);
     }
   }, [router]);
 
@@ -236,7 +239,9 @@ export default function SettingsPage() {
             </button>
           </div>
           <p className="mt-1 text-xs text-[#9CA3AF]">
-            Install the Chrome extension, manage invited users, and customize your revision cycles.
+            {isOwner
+              ? "Install the Chrome extension, manage workspace users, and customize your revision cycles."
+              : "Install the Chrome extension and customize your personal revision cycles."}
           </p>
         </div>
 
@@ -284,48 +289,48 @@ export default function SettingsPage() {
           </div>
         </section>
 
-        {/* 2. Invited Users */}
-        <section className="rounded-xl border border-[#383838] bg-[#282828] p-6 space-y-4">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#323232] text-[#FFA116]">
-              <Users className="h-4 w-4" />
+        {/* 2. Invited Users (Super Admin only) */}
+        {isOwner && (
+          <section className="rounded-xl border border-[#383838] bg-[#282828] p-6 space-y-4">
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#323232] text-[#FFA116]">
+                <Users className="h-4 w-4" />
+              </div>
+              <div>
+                <h2 className="text-base font-bold text-[#EFF1F6]">Workspace Users</h2>
+                <p className="text-xs text-[#9CA3AF]">
+                  Only the Super Admin can add or remove users. Each user gets a completely separate workspace.
+                </p>
+              </div>
             </div>
-            <div>
-              <h2 className="text-base font-bold text-[#EFF1F6]">Invited Users</h2>
-              <p className="text-xs text-[#9CA3AF]">
-                Only people listed here can sign in from the landing page.
-              </p>
-            </div>
-          </div>
 
-          <ul className="space-y-2">
-            {users.map((u) => (
-              <li
-                key={u.email}
-                className="flex items-center justify-between rounded-lg border border-[#383838] bg-[#1E1E1E] px-3.5 py-2.5 text-xs"
-              >
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-bold text-[#EFF1F6]">{u.name}</span>
-                  <span className="text-[#9CA3AF]">{u.email}</span>
-                  <span className="rounded bg-[#2E2514] px-1.5 py-0.5 text-[10px] font-bold uppercase text-[#FFC01E]">
-                    {u.role}
-                  </span>
-                </div>
-                {isOwner && u.role !== "owner" && (
-                  <button
-                    type="button"
-                    onClick={() => handleRemoveUser(u.email)}
-                    className="text-[#9CA3AF] hover:text-[#FF375F]"
-                    title="Remove access"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
+            <ul className="space-y-2">
+              {users.map((u) => (
+                <li
+                  key={u.email}
+                  className="flex items-center justify-between rounded-lg border border-[#383838] bg-[#1E1E1E] px-3.5 py-2.5 text-xs"
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-bold text-[#EFF1F6]">{u.name}</span>
+                    <span className="text-[#9CA3AF]">{u.email}</span>
+                    <span className="rounded bg-[#2E2514] px-1.5 py-0.5 text-[10px] font-bold uppercase text-[#FFC01E]">
+                      {u.role === "owner" ? "Super Admin" : "Member"}
+                    </span>
+                  </div>
+                  {u.role !== "owner" && (
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveUser(u.email)}
+                      className="text-[#9CA3AF] hover:text-[#FF375F]"
+                      title="Remove access"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
 
-          {isOwner && (
             <form onSubmit={handleInviteUser} className="grid grid-cols-1 gap-2 pt-1 sm:grid-cols-12">
               <input
                 type="text"
@@ -339,7 +344,7 @@ export default function SettingsPage() {
                 type="email"
                 value={inviteEmail}
                 onChange={(e) => setInviteEmail(e.target.value)}
-                placeholder="friend@example.com"
+                placeholder="user@example.com"
                 className="rounded-lg border border-[#3E3E3E] bg-[#1E1E1E] px-3 py-2 text-xs text-[#EFF1F6] placeholder:text-[#6B7280] focus:border-[#FFA116] focus:outline-none sm:col-span-4"
               />
               <input
@@ -358,8 +363,8 @@ export default function SettingsPage() {
                 Grant
               </button>
             </form>
-          )}
-        </section>
+          </section>
+        )}
 
         {/* 3. Custom Revision Cycles */}
         <form

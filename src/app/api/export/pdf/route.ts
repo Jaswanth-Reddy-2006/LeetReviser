@@ -21,7 +21,7 @@ export async function GET(req: NextRequest) {
         .filter(Boolean)
     : [];
 
-  const { problems } = await listProblemsWithSummary();
+  const { problems } = await listProblemsWithSummary(user.email);
 
   if (slug) {
     const target = problems.find((p) => p.slug === slug);

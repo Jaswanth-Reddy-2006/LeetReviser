@@ -10,7 +10,7 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    const { problems, summary } = await listProblemsWithSummary();
+    const { problems, summary } = await listProblemsWithSummary(user.email);
     const { searchParams } = new URL(req.url);
     const dueOnly = searchParams.get("due") === "true";
     const difficulty = searchParams.get("difficulty");

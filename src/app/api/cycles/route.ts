@@ -9,7 +9,7 @@ export async function GET() {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const cycleConfig = await getCycleConfig();
+  const cycleConfig = await getCycleConfig(user.email);
   return NextResponse.json({ cycleConfig });
 }
 
@@ -21,7 +21,7 @@ export async function PUT(req: NextRequest) {
 
   try {
     const body = (await req.json()) as Partial<CycleConfig>;
-    const cycleConfig = await saveCycleConfig(body);
+    const cycleConfig = await saveCycleConfig(user.email, body);
     return NextResponse.json({ cycleConfig });
   } catch (error) {
     return NextResponse.json(

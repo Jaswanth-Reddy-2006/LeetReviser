@@ -1,16 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import {
-  CalendarRange,
-  CheckCircle2,
-  Eye,
-  EyeOff,
-  FileDown,
-  Lock,
-  RefreshCw,
-  Video,
-} from "lucide-react";
+import { CalendarRange, Eye, EyeOff, Lock, RefreshCw, Video } from "lucide-react";
 import { Logo } from "@/components/Logo";
 
 interface LandingViewProps {
@@ -104,37 +95,6 @@ export function LandingView({ onAuthenticated }: LandingViewProps) {
               <p className="text-xs leading-relaxed text-[#9CA3AF]">
                 Set your own Easy, Medium, and Hard review intervals anytime in Settings.
               </p>
-            </div>
-          </div>
-
-          {/* Compact Sample Preview Strip */}
-          <div className="rounded-xl border border-[#333333] bg-[#222222]/90 p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#333333] pb-3">
-              <div className="flex items-center gap-2 text-xs font-semibold text-[#EFF1F6]">
-                <CheckCircle2 className="h-4 w-4 text-[#00B8A3]" />
-                <span>#1 Two Sum</span>
-                <span className="rounded-md border border-[#1E473D] bg-[#162C27] px-2 py-0.5 text-[11px] font-semibold text-[#00B8A3]">
-                  Easy
-                </span>
-                <span className="text-[#9CA3AF]">· Arrays, Hash Table</span>
-              </div>
-              <span className="inline-flex items-center gap-1 rounded-md border border-[#383838] bg-[#282828] px-2 py-0.5 text-[11px] font-medium text-[#9CA3AF]">
-                <FileDown className="h-3 w-3 text-[#FFA116]" />
-                PDF Ready
-              </span>
-            </div>
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-xs">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="rounded-md border border-[#4E3A1C] bg-[#2E2518] px-2.5 py-1 font-semibold text-[#FFA116]">
-                  C++ · Best 96/100
-                </span>
-                <span className="rounded-md border border-[#383838] bg-[#282828] px-2.5 py-1 font-semibold text-[#EFF1F6]">
-                  Python3 · Best 89/100
-                </span>
-              </div>
-              <span className="text-[#9CA3AF]">
-                Rev 2 · Next review scheduled in <strong className="text-[#EFF1F6]">5 days</strong>
-              </span>
             </div>
           </div>
         </section>

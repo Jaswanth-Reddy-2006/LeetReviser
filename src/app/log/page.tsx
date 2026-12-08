@@ -186,7 +186,7 @@ export default function LogQuestionPage() {
                 type="url"
                 value={url}
                 onChange={(e) => handleUrlChange(e.target.value)}
-                placeholder="https://leetcode.com/problems/two-sum/"
+                placeholder="https://leetcode.com/problems/problem-slug/"
                 className="w-full rounded-lg border border-[#3E3E3E] bg-[#1E1E1E] px-3.5 py-2.5 text-sm text-[#EFF1F6] placeholder:text-[#6B7280] focus:border-[#FFA116] focus:outline-none"
               />
             </div>
