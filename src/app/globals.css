@@ -1,0 +1,21 @@
+@import "tailwindcss";
+
+:root {
+  --lc-bg: #1a1a1a;
+  --lc-surface: #282828;
+  --lc-surface-elevated: #323232;
+  --lc-border: #383838;
+  --lc-ink: #eff1f6;
+  --lc-ink-muted: #9ca3af;
+  --lc-amber: #ffa116;
+  --lc-amber-hover: #ffb340;
+}
+
+html,
+body {
+  background-color: var(--lc-bg);
+  color: var(--lc-ink);
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  color-scheme: dark;
+}

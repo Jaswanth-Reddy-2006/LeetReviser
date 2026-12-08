@@ -1,0 +1,29 @@
+{
+  "name": "leetreviser",
+  "version": "1.0.0",
+  "description": "LeetReviser - Warm LeetCode-themed spaced repetition and automated revision tracker",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "lucide-react": "^1.45.0",
+    "next": "^16.1.1",
+    "pdf-lib": "^1.17.1",
+    "pg": "^8.23.1",
+    "react": "^19.2.3",
+    "react-dom": "^19.2.3"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.1.18",
+    "@types/node": "^25.0.3",
+    "@types/pg": "^8.23.1",
+    "@types/react": "^19.2.7",
+    "@types/react-dom": "^19.2.7",
+    "tailwindcss": "^4.1.18",
+    "typescript": "^5.9.3"
+  }
+}

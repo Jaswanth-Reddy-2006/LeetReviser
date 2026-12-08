@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>LeetReviser</title>
+    <style>
+      body {
+        width: 280px;
+        margin: 0;
+        padding: 16px;
+        background: #1a1a1a;
+        color: #eff1f6;
+        font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      }
+      .top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 14px;
+      }
+      .brand-wrap {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .brand {
+        font-size: 16px;
+        font-weight: 800;
+        color: #eff1f6;
+        letter-spacing: -0.01em;
+      }
+      .toggle-btn {
+        border: 1px solid #383838;
+        border-radius: 999px;
+        padding: 4px 12px;
+        font-size: 11px;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      .toggle-on {
+        background: #162c29;
+        border-color: #1f433e;
+        color: #00b8a3;
+      }
+      .toggle-off {
+        background: #2e161c;
+        border-color: #4f212b;
+        color: #ff375f;
+      }
+      .stats {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+        margin-bottom: 12px;
+      }
+      .stat-card {
+        background: #282828;
+        border: 1px solid #383838;
+        border-radius: 10px;
+        padding: 12px;
+      }
+      .stat-label {
+        font-size: 11px;
+        color: #9ca3af;
+        font-weight: 600;
+      }
+      .stat-value {
+        margin-top: 4px;
+        font-size: 22px;
+        font-weight: 800;
+        color: #eff1f6;
+      }
+      .status-line {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 11px;
+        color: #9ca3af;
+        margin-bottom: 12px;
+      }
+      .dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 999px;
+      }
+      .dot-online {
+        background: #00b8a3;
+      }
+      .dot-offline {
+        background: #ff375f;
+      }
+      .open-btn {
+        display: block;
+        width: 100%;
+        box-sizing: border-box;
+        text-align: center;
+        border-radius: 8px;
+        padding: 9px 12px;
+        background: #ffa116;
+        color: #1a1a1a;
+        font-size: 12px;
+        font-weight: 700;
+        text-decoration: none;
+      }
+      .open-btn:hover {
+        background: #ffb340;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="top">
+      <div class="brand-wrap">
+        <svg width="24" height="24" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <rect width="40" height="40" rx="10" fill="#282828" />
+          <rect x="1" y="1" width="38" height="38" rx="9" stroke="#3E3E3E" stroke-width="1.5" />
+          <path d="M28.5 14.5C26.5 10.9 22.7 8.8 18.5 9.2C13.3 9.7 9.4 14.1 9.5 19.3C9.6 25 14.2 29.5 20 29.5C24.5 29.5 28.4 26.6 29.8 22.5" stroke="#FFA116" stroke-width="2.6" stroke-linecap="round" />
+          <path d="M29.8 10.6V15.3H25.1" stroke="#FFA116" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+          <path d="M17.2 16L13.8 19.5L17.2 23" stroke="#EFF1F6" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+          <path d="M22.8 16L26.2 19.5L22.8 23" stroke="#EFF1F6" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+        <div class="brand">LeetReviser</div>
+      </div>
+      <button id="toggle-btn" class="toggle-btn toggle-on">ON</button>
+    </div>
+
+    <div class="stats">
+      <div class="stat-card">
+        <div class="stat-label">Questions Solved</div>
+        <div id="solved-count" class="stat-value">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Due Today</div>
+        <div id="due-count" class="stat-value">0</div>
+      </div>
+    </div>
+
+    <div class="status-line">
+      <span id="server-dot" class="dot dot-offline"></span>
+      <span id="server-status">Checking LeetReviser...</span>
+    </div>
+
+    <a id="open-app" href="http://localhost:3001" target="_blank" class="open-btn">
+      Open LeetReviser
+    </a>
+
+    <script src="popup.js"></script>
+  </body>
+</html>
